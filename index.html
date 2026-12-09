@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GoCrackIt (GCI) PostgreSQL Database Architecture (v4.0)</title>
+  <meta name="description" content="Complete PostgreSQL v4.0 Data Dictionary, Plain-English Table & Column Reference Guide, Legacy MySQL Mapping, and Interactive ER Diagrams for GoCrackIt." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-row">
+          <div class="brand-logo">GCI</div>
+          <div class="brand-text">
+            <div class="brand-title">GoCrackIt DB Docs</div>
+            <div class="brand-meta">PostgreSQL Target · <span class="badge-ver">v4.0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-nav" id="sidebarNav">
+        <div class="nav-group">
+          <div class="nav-group-label">Documentation Views</div>
+          <button class="nav-item active" data-view="schema" id="navViewSchema">
+            <span class="nav-icon">▤</span>
+            <span>Data Dictionary &amp; Guide</span>
+            <span class="nav-count" id="navTotalCount">69</span>
+          </button>
+          <button class="nav-item" data-view="diagrams" id="navViewDiagrams">
+            <span class="nav-icon">◈</span>
+            <span>Visual ER Diagrams</span>
+            <span class="nav-count">7</span>
+          </button>
+          <button class="nav-item" data-view="overview" id="navViewOverview">
+            <span class="nav-icon">✦</span>
+            <span>Standards &amp; Ranking Logic</span>
+          </button>
+          <button class="nav-item" data-view="audit" id="navViewAudit">
+            <span class="nav-icon">⇄</span>
+            <span>Legacy Audit &amp; ETL Rules</span>
+          </button>
+        </div>
+
+        <div class="nav-group" id="moduleTreeGroup">
+          <div class="nav-group-label">Modules &amp; Tables</div>
+          <div id="sidebarModuleTree"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <a href="https://github.com/rakeshaithal1307/mypages" target="_blank" rel="noopener" class="repo-link">
+          <span>View Markdown in GitHub</span>
+          <span>↗</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Sticky Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">☰</button>
+          <div class="search-box" id="searchBoxWrap">
+            <span class="search-icon">⌕</span>
+            <input
+              type="text"
+              id="globalSearch"
+              placeholder="Search 69 tables, columns, descriptions, or legacy MySQL sources... ( / )"
+              autocomplete="off"
+            />
+            <button class="search-clear hidden" id="searchClear" title="Clear search">✕</button>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <label class="toggle-pill" title="Show or hide the 4 standard UTC audit columns inline inside every table">
+            <input type="checkbox" id="toggleAuditCols" />
+            <span>Show Audit Columns</span>
+          </label>
+          <button class="icon-btn" id="themeToggle" title="Switch Light / Dark Theme">
+            <span id="themeIcon">☀</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Module Quick Filter Bar (Visible on Schema View) -->
+      <div class="filter-bar" id="filterBar">
+        <div class="filter-pills" id="moduleFilterPills"></div>
+        <div class="filter-status" id="filterStatus">Showing 69 tables</div>
+      </div>
+
+      <!-- Main Scrollable Content -->
+      <main class="content-scroll" id="contentScroll">
+        <!-- VIEW 1: SCHEMA & EXPLAINED GUIDE -->
+        <section id="viewSchema" class="view-section">
+          <div class="hero-banner">
+            <div>
+              <h1>GoCrackIt Target PostgreSQL Architecture <span class="hero-ver">v4.0</span></h1>
+              <p>
+                Unified technical data dictionary and plain-English table &amp; column reference guide.
+                Incorporates all internal team review decisions, UTC auto-managed audit trails, IST recurring mentor availability,
+                preserved <code>SMALLINT</code> service IDs (<code>1..4</code>), isolated internal vetting, and legacy MySQL source mappings.
+              </p>
+            </div>
+            <div class="hero-stats" id="heroStats"></div>
+          </div>
+
+          <div class="global-audit-callout">
+            <div class="callout-title">Global UTC Audit Standard (Applied to All 69 Tables)</div>
+            <div class="callout-grid">
+              <div><code>created_by UUID</code> — Creator <code>users.id</code> (<code>NULL</code> for system/self-signup)</div>
+              <div><code>created_at TIMESTAMPTZ</code> — Auto-filled UTC timestamp via trigger (never from payload)</div>
+              <div><code>updated_by UUID</code> — Last modifier <code>users.id</code></div>
+              <div><code>updated_at TIMESTAMPTZ</code> — Auto-updated UTC timestamp via trigger on every update</div>
+            </div>
+          </div>
+
+          <div id="schemaContainer"></div>
+        </section>
+
+        <!-- VIEW 2: VISUAL ER DIAGRAMS -->
+        <section id="viewDiagrams" class="view-section hidden">
+          <div class="section-intro">
+            <h1>Visual Entity-Relationship (ER) Table Maps</h1>
+            <p>Explore focused module-level relationship maps for clarity, or inspect the complete 69-table master blueprint with zoom &amp; pan controls.</p>
+          </div>
+
+          <div class="diagram-tabs" id="diagramTabs"></div>
+
+          <div class="diagram-card">
+            <div class="diagram-toolbar">
+              <div class="diagram-title" id="activeDiagramTitle">Master End-to-End ER Diagram</div>
+              <div class="diagram-controls">
+                <button class="btn-sm" id="zoomOutBtn" title="Zoom Out">−</button>
+                <span class="zoom-label" id="zoomLevel">100%</span>
+                <button class="btn-sm" id="zoomInBtn" title="Zoom In">+</button>
+                <button class="btn-sm" id="zoomResetBtn">Reset</button>
+              </div>
+            </div>
+            <div class="diagram-viewport" id="diagramViewport">
+              <div class="diagram-canvas" id="diagramCanvas"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: OVERVIEW, STANDARDS & RANKING -->
+        <section id="viewOverview" class="view-section hidden">
+          <div class="prose-card" id="overviewContent"></div>
+        </section>
+
+        <!-- VIEW 4: LEGACY AUDIT & ETL RULES -->
+        <section id="viewAudit" class="view-section hidden">
+          <div class="prose-card" id="auditContent"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+  <script src="assets/schema-data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
