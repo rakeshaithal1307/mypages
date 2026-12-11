@@ -4,15 +4,19 @@
 
 ## 3.1 `service_contexts`
 
-**Why This Table Exists:** Defines the selectable interview/mentorship specializations per service (e.g., `Product Management`, `Management Consulting`, `Resume Based`, `Internship Mentoring - 1st session`) replacing `mock_interview_context`.
+**Why This Table Exists:** Master catalog of selectable evaluation contexts per service (e.g., Product Management, Management Consulting, Human Resources — merging deprecated HR, and Internship Mentoring 1st/2nd/3rd sessions). Supports both global platform contexts (is_global = true) and custom contexts restricted to specific institutes or programs via service_context_scopes.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique context identifier | `mock_interview_context.id` |
 | `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE CASCADE` | Associated service (1..4) | *New* |
-| `context_name` | `VARCHAR(150)` | No | — | — | Rubric context name | `context / feedback_fields.context` |
-| `description` | `TEXT` | Yes | — | — | Context description | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','archived'))` | — | Context status | *New* |
+| `context_code` | `VARCHAR(100)` | No | `UNIQUE` | — | Clean slug (product_management, human_resources) | *New* |
+| `context_name` | `VARCHAR(150)` | No | — | — | Display title (Context Name in rubric sheet) | `mock_interview_context.context / feedback_fields.context` |
+| `description` | `TEXT` | Yes | — | — | Optional context guidance | *New* |
+| `is_global` | `BOOLEAN` | No | `DEFAULT true` | — | true = available to all B2C & B2B; false = restricted via service_context_scopes | *New* |
+| `enable_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Dynamically toggles Red Flag checkbox + private comment box at bottom of form | `Sheet red_flag rows` |
+| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Dropdown display order | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','inactive','archived'))` | — | Context lifecycle status | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
@@ -20,7 +24,28 @@
 
 ---
 
-## 3.2 `appointments`
+## 3.2 `service_context_scopes`
+
+**Why This Table Exists:** Multi-tenant scope mapping table allowing a custom non-global context (is_global = false) to be shared across multiple specific institutes, or narrowed down to a specific academic program (EPGP, PGP, HRM) or yearly cohort without duplicating the context.
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Scope mapping ID | *New* |
+| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE CASCADE` | Custom context being shared | *New* |
+| `institute_id` | `UUID` | No | — | `institutes(id) ON DELETE CASCADE` | Allowed institute (supports sharing 1 context across multiple institutes) | *New* |
+| `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE CASCADE` | NULL = all programs in institute; populated = specific program (EPGP, HRM) | *New* |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | NULL = all batches of program; populated = one specific batch | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Scope assignment status | *New* |
+| `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
+| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
+| `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
+| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
+
+*Table Constraint:* `UNIQUE NULLS NOT DISTINCT (context_id, institute_id, program_id, cohort_id)`.
+
+---
+
+## 3.3 `appointments`
 
 **Why This Table Exists:** Core operational ledger for **both** 1:1 sessions (`wp_ea_appointments`) and group masterclasses/webinars (`one_to_many_sessions`), with Google Meet and Google Calendar sync support (`room_or_venue` removed per review).
 
@@ -57,7 +82,7 @@
 
 ---
 
-## 3.3 `appointment_attendees`
+## 3.4 `appointment_attendees`
 
 **Why This Table Exists:** Tracks student registrations and attendance for group webinars and cohort masterclasses (`UNIQUE (appointment_id, mentee_user_id)`).
 
@@ -74,7 +99,7 @@
 
 ---
 
-## 3.4.1 `chat_threads`
+## 3.5.1 `chat_threads`
 
 **Why This Table Exists:** Conversation container powering the unified Dual-Mode Messaging Engine: supports both operational in-appointment chats (thread_type = 'appointment') and Freemium Mentor Direct Messages (thread_type = 'direct_dm') with 1-free-reply paywall tracking.
 
@@ -95,7 +120,7 @@
 
 ---
 
-## 3.4.2 `chat_messages`
+## 3.5.2 `chat_messages`
 
 **Why This Table Exists:** Stores individual chronological chat messages, S3 attachments, and UTC read receipts inside both appointment threads and direct DM threads.
 
@@ -116,7 +141,7 @@
 
 ---
 
-## 3.6 `appointment_files`
+## 3.7 `appointment_files`
 
 **Why This Table Exists:** Versioned document vault for candidate resumes, job descriptions, and mentor-revised resume uploads (`appointment_files` + `appointment_files_revised`).
 
@@ -138,18 +163,19 @@
 
 ---
 
-## 3.7.1 `rubrics`
+## 3.8 `master_feedback_fields`
 
-**Why This Table Exists:** Versionable evaluation template header linking a mentorship service (1..4) and specialization context (e.g., Product Management, Resume Based) to its ordered set of evaluation criteria.
+**Why This Table Exists:** Reusable dictionary of clean, typo-fixed canonical feedback parameter slugs (e.g., domain_or_industry_knowledge, business_acumen_and_strategic_thinking, suggestions, project_usefulness) with an explicit legacy_field_name lookup column for lossless ETL migration from legacy MySQL.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Rubric ID | *New* |
-| `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE CASCADE` | Associated service (1..4) | *New* |
-| `context_id` | `UUID` | Yes | — | `service_contexts(id) ON DELETE SET NULL` | Associated context | `mock_interview_context.id` |
-| `rubric_name` | `VARCHAR(150)` | No | — | — | Rubric title | `feedback_fields.label` |
-| `description` | `TEXT` | Yes | — | — | Rubric guidelines | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','archived'))` | — | Rubric status | *New* |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Field dictionary ID | `feedback_categories.id` |
+| `field_code` | `VARCHAR(100)` | No | `UNIQUE` | — | Clean typo-fixed slug (domain_or_industry_knowledge, business_acumen_and_strategic_thinking, suggestions, project_usefulness) | `Cleaned feedback_categories.field_name` |
+| `legacy_field_name` | `VARCHAR(100)` | Yes | `UNIQUE` | — | Exact old MySQL feedbacks column name (domin_or_industry_knowledge, sugessions) for lossless ETL | `feedback_categories.field_name` |
+| `default_label` | `VARCHAR(255)` | No | — | — | Default question label | `feedback_categories.field_label` |
+| `competency_group` | `VARCHAR(100)` | Yes | — | — | Analytics grouping (Problem Solving, Communication, Domain Expertise, SIEP, Summary) | `feedback_categories.categories` |
+| `default_button_type` | `VARCHAR(30)` | No | `DEFAULT 'option_button' CHECK (default_button_type IN ('option_button','dropdown','textarea','checkbox'))` | — | Default UI widget | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','archived'))` | — | Dictionary status | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
@@ -157,41 +183,49 @@
 
 ---
 
-## 3.7.2 `rubric_parameters`
+## 3.9 `context_feedback_fields`
 
-**Why This Table Exists:** Individual scoring criteria and questions belonging to a rubric, replacing legacy $- and *-delimited feedback_fields strings and feedback_categories competency groupings.
+**Why This Table Exists:** 100% database-driven Dynamic Form Builder mapping ordered fields, custom labels, mentor tooltips, UI control types (option_button, dropdown, textarea, checkbox), JSONB score weights (1..4 or Yes/No), and student/institute visibility flags to each context—plus optional institute_id, program_id, and cohort_id overrides for program-specific questions.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Parameter ID | `feedback_categories.id` |
-| `rubric_id` | `UUID` | No | — | `rubrics(id) ON DELETE CASCADE` | Parent rubric | *New* |
-| `parameter_code` | `VARCHAR(50)` | No | — | — | Parameter slug | `feedback_categories.field_name` |
-| `parameter_name` | `VARCHAR(150)` | No | — | — | Display label | `feedback_categories.field_label` |
-| `category_group` | `VARCHAR(100)` | Yes | — | — | Section group | `feedback_categories.categories` |
-| `scale_type` | `VARCHAR(30)` | No | `DEFAULT 'rubric_grade' CHECK (scale_type IN ('1-5','1-10','rubric_grade'))` | — | Rating scale | *New* |
-| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Display sequence | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Parameter status | *New* |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Context-field configuration ID | *New* |
+| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE CASCADE` | Target context | `feedback_fields.context` |
+| `field_id` | `UUID` | No | — | `master_feedback_fields(id) ON DELETE RESTRICT` | Canonical field (Fields column in rubric sheet) | `feedback_fields.fields` |
+| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE CASCADE` | NULL = all institutes; populated = question specific to this institute | *New* |
+| `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE CASCADE` | NULL = all programs; populated = question specific to this program (PGP, EPGP, HRM) | *New* |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | NULL = all batches; populated = question specific to one yearly batch | *New* |
+| `label` | `TEXT` | No | — | — | Question/label shown on form (Label column in sheet) | `feedback_fields.label` |
+| `explanation` | `TEXT` | Yes | — | — | Mentor evaluation hint (Explanation column in sheet) | `feedback_fields.explanation` |
+| `button_type` | `VARCHAR(30)` | No | `CHECK (button_type IN ('option_button','dropdown','textarea','checkbox'))` | — | UI input control (Button type column in sheet) | *New* |
+| `options_config` | `JSONB` | Yes | — | — | Score weights/choices ([{"label":"Needs Improvement","score":1}, ..., {"label":"Excellent","score":4}] or Yes/No; NULL for textarea/checkbox) | `Sheet Parameters` |
+| `is_required` | `BOOLEAN` | No | `DEFAULT true` | — | Mandatory input validation flag | *New* |
+| `is_visible_to_student` | `BOOLEAN` | No | `DEFAULT true` | — | false hides non-disciplinary private fields from student (feedback_to_company, SIEP-3 comments) | `Sheet Parameters rule` |
+| `is_visible_to_institute` | `BOOLEAN` | No | `DEFAULT true` | — | Controls B2B Placement Office visibility | *New* |
+| `sequence` | `INTEGER` | No | `DEFAULT 1` | — | Top-to-bottom form render order | `Array index in feedback_fields` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','archived'))` | — | Archiving preserves historical responses | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
 | `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
 
+*Table Constraint:* `UNIQUE NULLS NOT DISTINCT (context_id, field_id, institute_id, program_id, cohort_id)`.
+
 ---
 
-## 3.9.1 `evaluations`
+## 3.10.1 `evaluations`
 
-**Why This Table Exists:** Header record for a mentor's post-session evaluation of a candidate, capturing overall rating, qualitative overall fit, and recommended action items (replacing the 59-column flat feedbacks table).
+**Why This Table Exists:** Clean submission header (1 row per evaluated appointment) recording the exact context_id evaluated, mentor_id, auto-computed overall_score (1.00–4.00 average of numeric option_button answers), and UTC submission state.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Evaluation ID | `feedbacks.id` |
 | `appointment_id` | `UUID` | No | `UNIQUE` | `appointments(id) ON DELETE CASCADE` | Evaluated appointment | `feedbacks.app_id` |
+| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE RESTRICT` | Rubric context used at evaluation time | `appointments.context_id` |
 | `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Evaluating mentor | `feedback_status.mentor_id` |
-| `overall_rating` | `NUMERIC(3,2)` | No | — | — | Overall score (1.00–5.00) | `average_rating / overall_rating` |
-| `overall_fit` | `TEXT` | Yes | — | — | Overall fit narrative | `feedbacks.overall_fit` |
-| `action_items` | `TEXT` | Yes | — | — | Next steps | `feedbacks.action_point` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'submitted' CHECK (status IN ('draft','submitted','reviewed'))` | — | Evaluation state | `feedback_status.feedback_status` |
-| `submitted_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | UTC submission timestamp | `feedbacks.created` |
+| `overall_score` | `NUMERIC(4,2)` | Yes | — | — | Auto-computed average of numeric option_button responses (1.00–4.00) | `feedbacks.average_rating / overall_rating` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'submitted' CHECK (status IN ('draft','submitted','reviewed'))` | — | Submission lifecycle | `feedback_status.feedback_status` |
+| `submitted_at` | `TIMESTAMPTZ` | Yes | — | — | UTC submission timestamp | `feedbacks.created` |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | `feedbacks.created` |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
@@ -199,29 +233,31 @@
 
 ---
 
-## 3.9.2 `evaluation_scores`
+## 3.10.2 `evaluation_responses`
 
-**Why This Table Exists:** Unpivoted per-parameter evaluation answers linking an evaluation header to each rubric_parameter, supporting both legacy text-enum grades (Excellent, Good, Average, Need significant improvement) and numeric scores.
+**Why This Table Exists:** Unpivots all 59 columns of the legacy flat feedbacks table—plus any future custom institute/program questions—into typed rows storing selected_option, numeric_score (1..4), text_value, or boolean_value, filtered automatically on student endpoints via context_feedback_fields.is_visible_to_student.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential score ID | *New* |
-| `evaluation_id` | `UUID` | No | — | `evaluations(id) ON DELETE CASCADE` | Parent evaluation | `feedbacks.id` |
-| `parameter_id` | `UUID` | No | — | `rubric_parameters(id) ON DELETE RESTRICT` | Evaluated parameter | `Unpivoted columns` |
-| `score_value` | `NUMERIC(4,2)` | Yes | — | — | Quantitative score | `Legacy column value` |
-| `score_label` | `VARCHAR(50)` | Yes | — | — | Text rating (Excellent, Good, Average, Need significant improvement, Not Tested) | `feedbacks.<column>` |
-| `qualitative_comment` | `TEXT` | Yes | — | — | Parameter-specific feedback | `Legacy comment value` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Score status | *New* |
+| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential response ID | *New* |
+| `evaluation_id` | `UUID` | No | `UNIQUE(evaluation_id, context_field_id)` | `evaluations(id) ON DELETE CASCADE` | Parent evaluation | `feedbacks.id` |
+| `context_field_id` | `UUID` | No | `UNIQUE(evaluation_id, context_field_id)` | `context_feedback_fields(id) ON DELETE RESTRICT` | Exact question & visibility rule answered | *New* |
+| `field_id` | `UUID` | No | — | `master_feedback_fields(id) ON DELETE RESTRICT` | Canonical field FK for fast cross-context competency reporting | `Unpivoted feedbacks.<col>` |
+| `selected_option` | `VARCHAR(100)` | Yes | — | — | Selected label ('Excellent', 'Good', 'Average', 'Needs Improvement', 'Yes', 'No', 'Not Tested') | `feedbacks.<col>` |
+| `numeric_score` | `NUMERIC(4,2)` | Yes | — | — | Numeric score (1..4 from options_config; NULL if 'Not Tested' or text) | `Mapped numeric grade` |
+| `text_value` | `TEXT` | Yes | — | — | Free-text response (action_point, overall_fit, suggestions, feedback_to_company) | `feedbacks.<text_col>` |
+| `boolean_value` | `BOOLEAN` | Yes | — | — | Checkbox response (for non-red-flag boolean fields) | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Record status | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
-| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
+| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | `feedbacks.created` |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
-| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
+| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | `feedbacks.created` |
 
 ---
 
-## 3.9.3 `evaluation_red_flags`
+## 3.10.3 `evaluation_red_flags`
 
-**Why This Table Exists:** Physically isolated table for confidential student escalations and red-flag notes submitted by mentors. Kept separate from evaluations so candidate-facing APIs can never accidentally leak internal warnings.
+**Why This Table Exists:** ISO/IEC 27001 Defense-in-Depth physically segregated table for confidential disciplinary red-flag escalations and private mentor warnings. Kept physically separate from evaluation_responses so student-facing DB roles and serializers have zero read access.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
@@ -229,9 +265,10 @@
 | `evaluation_id` | `UUID` | No | `UNIQUE` | `evaluations(id) ON DELETE CASCADE` | Linked evaluation | `feedbacks.id` |
 | `appointment_id` | `UUID` | No | `UNIQUE` | `appointments(id) ON DELETE CASCADE` | Linked appointment | `feedbacks.app_id` |
 | `is_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Red flag toggle | `feedbacks.red_flag` |
-| `private_notes` | `TEXT` | No | — | — | Confidential mentor notes (isolated from student API) | `feedbacks.red_flag_comment` |
-| `escalated_to_institute` | `BOOLEAN` | No | `DEFAULT false` | — | Visible to Institute Director | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'open' CHECK (status IN ('open','under_review','resolved'))` | — | Escalation status | *New* |
+| `private_notes` | `TEXT` | No | — | — | Confidential mentor Red Flag Comments (isolated from student API) | `feedbacks.red_flag_comment` |
+| `escalated_to_institute` | `BOOLEAN` | No | `DEFAULT false` | — | Visible to Institute Placement Director when approved by Ops | *New* |
+| `resolution_notes` | `TEXT` | Yes | — | — | Internal Ops follow-up and resolution remarks | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'open' CHECK (status IN ('open','under_review','resolved'))` | — | Escalation triage status | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | `feedbacks.created` |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
@@ -239,7 +276,7 @@
 
 ---
 
-## 3.12.1 `reflections`
+## 3.13.1 `reflections`
 
 **Why This Table Exists:** Captures candidate ratings and takeaways on 1:1 and group sessions (merging `reflection` + `reflection_all` + `one_to_many_feedbacks`, keyed by `UNIQUE (appointment_id, mentee_user_id)`).
 
@@ -262,7 +299,7 @@
 
 ---
 
-## 3.12.2 `gd_feedbacks`
+## 3.13.2 `gd_feedbacks`
 
 **Why This Table Exists:** Captures structured 1–5 Group Discussion rubric scores (`content_quality`, `communication`, `leadership`, `build_on_others_points`, `consistency_of_participation`, `gd_topic`, `remarks`).
 
@@ -288,7 +325,7 @@
 
 ---
 
-## 3.12.3 `workshop_feedbacks`
+## 3.13.3 `workshop_feedbacks`
 
 **Why This Table Exists:** Captures QR-code feedback for open/B2C workshops (`session_code`) that don't have an `appointment_id` or `institute_id`.
 
@@ -314,7 +351,7 @@
 
 ---
 
-## 3.12.4 `resume_scores`
+## 3.13.4 `resume_scores`
 
 **Why This Table Exists:** Stores Excel-uploaded quantitative resume & profile ratings (`resume_strength`, `profile_strength`, `communication_skill`, `resume_fitment_to_major`, `mentor_comments`) feeding admin analytics.
 

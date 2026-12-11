@@ -10,6 +10,7 @@
 > 5. **Appointments & Nullable Legacy Fields:** Removed `room_or_venue` from `appointments` (kept `context_description` & `additional_notes` from `wp_ea_fields`). Made `work_experiences.start_date`, `appointment_files.uploaded_by`, and `mentor_expenses.bill_receipt_url` **nullable** for dirty historical rows.
 > 6. **`CHECK` Constraints & Standardization:** Replaced `is_active` with constrained multi-value `status` (`CHECK`), renamed `display_order` to `sequence`, removed `mentee_service_credits` (`packages_for_candidates`), and kept `master_ic_igc_codes` (dropped `master_industry`).
 > 7. **Expanded Scope Tables Added:** `candidate_one_to_one_resources`, `candidate_resources`, `case_studies`, complete CDP tables, `gd_feedbacks`, `workshop_feedbacks`, `resume_scores`, `mentor_badges` / `mentor_badges_assigned`, `questionbank_*` (3 tables), `quiz_*` (6 tables, excluding all 35 GoWin `q_*` tables), `contacts`, `hubspot_registrations`, `gocrackit_announcements`, and `terms_and_conditions`.
+> 8. **Dynamic Multi-Institute & Program-Scoped Rubrics Engine:** Replaced rigid rubric wrappers with a 100% DB-driven form engine (`service_contexts`, `service_context_scopes`, `master_feedback_fields` with typo-cleaned `field_code` + `legacy_field_name`, `context_feedback_fields` with `button_type`, `options_config` JSONB, `is_visible_to_student`, and institute/program/cohort question overrides, `evaluations`, `evaluation_responses`, and ISO 27001 physically isolated `evaluation_red_flags`; deprecated `HR` context merged into `Human Resources`).
 
 ---
 
@@ -435,18 +436,41 @@
 ## 3. Operations, Group Webinars, Chat, Rubrics & Evaluations
 
 ### 3.1 `service_contexts`
+*Master catalog of evaluation contexts per service (`HR` migrated into `Human Resources`). Global contexts use `is_global = true`; custom contexts set `is_global = false` and map via `service_context_scopes`.*
+
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique context identifier | `mock_interview_context.id` |
 | `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE CASCADE` | Associated service (`1..4`) | *New* |
-| `context_name` | `VARCHAR(150)`| No | — | — | Rubric context name | `context` / `feedback_fields.context` |
-| `description` | `TEXT` | Yes | — | — | Context description | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','archived'))` | — | Context status | *New* |
+| `context_code` | `VARCHAR(100)` | No | `UNIQUE` | — | Clean slug (`product_management`, `human_resources`) | *New* |
+| `context_name` | `VARCHAR(150)`| No | — | — | Display title (`Context Name` in rubric sheet) | `mock_interview_context.context` / `feedback_fields.context` |
+| `description` | `TEXT` | Yes | — | — | Optional context guidance | *New* |
+| `is_global` | `BOOLEAN` | No | `DEFAULT true` | — | `true` = available to all B2C & B2B; `false` = restricted via `service_context_scopes` | *New* |
+| `enable_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Dynamically toggles Red Flag checkbox + private comment box at bottom of form | Sheet `red_flag` rows |
+| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Dropdown display order | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','inactive','archived'))` | — | Context lifecycle status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
 ---
 
-### 3.2 `appointments`
+### 3.2 `service_context_scopes`
+*Assigns non-global custom contexts (`is_global = false`) to one or more institutes, specific programs (`EPGP`, `PGP`, `HRM`), or specific cohorts.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Scope mapping ID | *New* |
+| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE CASCADE` | Custom context being shared | *New* |
+| `institute_id` | `UUID` | No | — | `institutes(id) ON DELETE CASCADE` | Allowed institute (supports sharing 1 context across multiple institutes) | *New* |
+| `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE CASCADE` | `NULL` = all programs in institute; populated = specific program (`EPGP`, `HRM`) | *New* |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | `NULL` = all batches of program; populated = one specific batch | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Scope assignment status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+*Constraint:* `UNIQUE NULLS NOT DISTINCT (context_id, institute_id, program_id, cohort_id)`.
+
+---
+
+### 3.3 `appointments`
 *Core session ledger for both 1:1 bookings and group masterclasses/webinars (`room_or_venue` removed per team decision).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -479,7 +503,7 @@
 
 ---
 
-### 3.3 `appointment_attendees`
+### 3.4 `appointment_attendees`
 *Multi-student roster for group masterclasses and cohort webinars (`UNIQUE (appointment_id, mentee_user_id)`).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -492,7 +516,7 @@
 
 ---
 
-### 3.4 `chat_threads` & 3.5 `chat_messages`
+### 3.5 `chat_threads` & 3.6 `chat_messages`
 
 #### `chat_threads`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -522,7 +546,7 @@
 
 ---
 
-### 3.6 `appointment_files`
+### 3.7 `appointment_files`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | File record ID | `appointment_files.id` |
@@ -538,76 +562,98 @@
 
 ---
 
-### 3.7 `rubrics` & 3.8 `rubric_parameters`
+### 3.8 `master_feedback_fields`
+*Reusable dictionary of clean typo-fixed field slugs with explicit `legacy_field_name` lookup for lossless ETL migration.*
 
-#### `rubrics`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Rubric ID | *New* |
-| `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE CASCADE` | Associated service (`1..4`) | *New* |
-| `context_id` | `UUID` | Yes | — | `service_contexts(id) ON DELETE SET NULL` | Associated context | `mock_interview_context.id` |
-| `rubric_name` | `VARCHAR(150)` | No | — | — | Rubric title | `feedback_fields.label` |
-| `description` | `TEXT` | Yes | — | — | Rubric guidelines | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','archived'))` | — | Rubric status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-#### `rubric_parameters`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Parameter ID | `feedback_categories.id` |
-| `rubric_id` | `UUID` | No | — | `rubrics(id) ON DELETE CASCADE` | Parent rubric | *New* |
-| `parameter_code` | `VARCHAR(50)` | No | — | — | Parameter slug | `feedback_categories.field_name` |
-| `parameter_name` | `VARCHAR(150)` | No | — | — | Display label | `feedback_categories.field_label` |
-| `category_group` | `VARCHAR(100)` | Yes | — | — | Section group | `feedback_categories.categories` |
-| `scale_type` | `VARCHAR(30)` | No | `DEFAULT 'rubric_grade' CHECK (scale_type IN ('1-5','1-10','rubric_grade'))` | — | Rating scale | *New* |
-| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Display sequence | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Parameter status | *New* |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Field dictionary ID | `feedback_categories.id` |
+| `field_code` | `VARCHAR(100)` | No | `UNIQUE` | — | Clean typo-fixed slug (`domain_or_industry_knowledge`, `business_acumen_and_strategic_thinking`, `suggestions`, `project_usefulness`) | Cleaned `feedback_categories.field_name` |
+| `legacy_field_name` | `VARCHAR(100)` | Yes | `UNIQUE` | — | Exact old MySQL `feedbacks` column name (`domin_or_industry_knowledge`, `sugessions`) for lossless ETL | `feedback_categories.field_name` |
+| `default_label` | `VARCHAR(255)` | No | — | — | Default question label | `feedback_categories.field_label` |
+| `competency_group` | `VARCHAR(100)` | Yes | — | — | Analytics grouping (`Problem Solving`, `Communication`, `Domain Expertise`, `SIEP`, `Summary`) | `feedback_categories.categories` |
+| `default_button_type` | `VARCHAR(30)` | No | `DEFAULT 'option_button' CHECK (default_button_type IN ('option_button','dropdown','textarea','checkbox'))` | — | Default UI widget | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','archived'))` | — | Dictionary status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
 ---
 
-### 3.9 `evaluations`, 3.10 `evaluation_scores` & 3.11 `evaluation_red_flags`
+### 3.9 `context_feedback_fields`
+*Dynamic Form Builder mapping ordered fields, custom labels, explanations, UI button types, JSONB options/weights, and visibility rules to each context—with optional `institute_id` / `program_id` / `cohort_id` for institute- and program-specific questions.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Context-field configuration ID | *New* |
+| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE CASCADE` | Target context | `feedback_fields.context` |
+| `field_id` | `UUID` | No | — | `master_feedback_fields(id) ON DELETE RESTRICT` | Canonical field (`Fields` column in rubric sheet) | `feedback_fields.fields` |
+| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE CASCADE` | `NULL` = all institutes; populated = question specific to this institute | *New* |
+| `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE CASCADE` | `NULL` = all programs; populated = question specific to this program (`PGP`, `EPGP`, `HRM`) | *New* |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | `NULL` = all batches; populated = question specific to one yearly batch | *New* |
+| `label` | `TEXT` | No | — | — | Question/label shown on form (`Label` column in sheet) | `feedback_fields.label` |
+| `explanation` | `TEXT` | Yes | — | — | Mentor evaluation hint (`Explanation` column in sheet) | `feedback_fields.explanation` |
+| `button_type` | `VARCHAR(30)` | No | `CHECK (button_type IN ('option_button','dropdown','textarea','checkbox'))` | — | UI input control (`Button type` column in sheet) | *New* |
+| `options_config` | `JSONB` | Yes | — | — | Score weights/choices (`[{"label":"Needs Improvement","score":1}, ..., {"label":"Excellent","score":4}]` or `Yes/No`; `NULL` for `textarea`/`checkbox`) | Sheet `Parameters` |
+| `is_required` | `BOOLEAN` | No | `DEFAULT true` | — | Mandatory input validation flag | *New* |
+| `is_visible_to_student` | `BOOLEAN` | No | `DEFAULT true` | — | `false` hides non-disciplinary private fields from student (`feedback_to_company`, SIEP-3 `comments`) | Sheet `Parameters` rule |
+| `is_visible_to_institute` | `BOOLEAN` | No | `DEFAULT true` | — | Controls B2B Placement Office visibility | *New* |
+| `sequence` | `INTEGER` | No | `DEFAULT 1` | — | Top-to-bottom form render order | Array index in `feedback_fields` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','archived'))` | — | Archiving preserves historical responses | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+*Constraint:* `UNIQUE NULLS NOT DISTINCT (context_id, field_id, institute_id, program_id, cohort_id)`.
+
+---
+
+### 3.10 `evaluations`, 3.11 `evaluation_responses` & 3.12 `evaluation_red_flags`
 
 #### `evaluations`
+*Clean submission header (1 row per evaluated appointment).*
+
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Evaluation ID | `feedbacks.id` |
 | `appointment_id` | `UUID` | No | `UNIQUE` | `appointments(id) ON DELETE CASCADE` | Evaluated appointment | `feedbacks.app_id` |
+| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE RESTRICT` | Rubric context used at evaluation time | `appointments.context_id` |
 | `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Evaluating mentor | `feedback_status.mentor_id` |
-| `overall_rating` | `NUMERIC(3,2)`| No | — | — | Overall score (1.00–5.00) | `average_rating` / `overall_rating` |
-| `overall_fit` | `TEXT` | Yes | — | — | Overall fit narrative | `feedbacks.overall_fit` |
-| `action_items` | `TEXT` | Yes | — | — | Next steps | `feedbacks.action_point` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'submitted' CHECK (status IN ('draft','submitted','reviewed'))` | — | Evaluation state | `feedback_status.feedback_status` |
-| `submitted_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | UTC submission timestamp | `feedbacks.created` |
+| `overall_score` | `NUMERIC(4,2)` | Yes | — | — | Auto-computed average of numeric `option_button` responses (`1.00–4.00`) | `feedbacks.average_rating` / `overall_rating` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'submitted' CHECK (status IN ('draft','submitted','reviewed'))` | — | Submission lifecycle | `feedback_status.feedback_status` |
+| `submitted_at` | `TIMESTAMPTZ` | Yes | — | — | UTC submission timestamp | `feedbacks.created` |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `feedbacks.created` |
 
-#### `evaluation_scores`
+#### `evaluation_responses`
+*Unpivots all non-red-flag form answers (1–4 option buttons, Yes/No dropdowns, textareas, checkboxes) uniformly.*
+
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential score ID | *New* |
-| `evaluation_id` | `UUID` | No | — | `evaluations(id) ON DELETE CASCADE` | Parent evaluation | `feedbacks.id` |
-| `parameter_id` | `UUID` | No | — | `rubric_parameters(id) ON DELETE RESTRICT` | Evaluated parameter | Unpivoted columns |
-| `score_value` | `NUMERIC(4,2)`| Yes | — | — | Quantitative score | Legacy column value |
-| `score_label` | `VARCHAR(50)` | Yes | — | — | Text rating (`Excellent`, `Good`, `Average`, `Need significant improvement`, `Not Tested`) | `feedbacks.<column>` |
-| `qualitative_comment`|`TEXT` | Yes | — | — | Parameter-specific feedback | Legacy comment value |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Score status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential response ID | *New* |
+| `evaluation_id` | `UUID` | No | `UNIQUE(evaluation_id, context_field_id)` | `evaluations(id) ON DELETE CASCADE` | Parent evaluation | `feedbacks.id` |
+| `context_field_id` | `UUID` | No | `UNIQUE(evaluation_id, context_field_id)` | `context_feedback_fields(id) ON DELETE RESTRICT` | Exact question & visibility rule answered | *New* |
+| `field_id` | `UUID` | No | — | `master_feedback_fields(id) ON DELETE RESTRICT` | Canonical field FK for fast cross-context competency reporting | Unpivoted `feedbacks.<col>` |
+| `selected_option` | `VARCHAR(100)` | Yes | — | — | Selected label (`'Excellent'`, `'Good'`, `'Average'`, `'Needs Improvement'`, `'Yes'`, `'No'`, `'Not Tested'`) | `feedbacks.<col>` |
+| `numeric_score` | `NUMERIC(4,2)` | Yes | — | — | Numeric score (`1..4` from `options_config`; `NULL` if `'Not Tested'` or text) | Mapped numeric grade |
+| `text_value` | `TEXT` | Yes | — | — | Free-text response (`action_point`, `overall_fit`, `suggestions`, `feedback_to_company`) | `feedbacks.<text_col>` |
+| `boolean_value` | `BOOLEAN` | Yes | — | — | Checkbox response (for non-red-flag boolean fields) | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Record status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `feedbacks.created` |
 
 #### `evaluation_red_flags`
+*ISO 27001 physically segregated escalation vault created when `Is Red Flag` is checked (`enable_red_flag = true`). Isolated from student-facing DB roles and endpoints.*
+
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Confidential record ID | *New* |
 | `evaluation_id` | `UUID` | No | `UNIQUE` | `evaluations(id) ON DELETE CASCADE` | Linked evaluation | `feedbacks.id` |
 | `appointment_id` | `UUID` | No | `UNIQUE` | `appointments(id) ON DELETE CASCADE` | Linked appointment | `feedbacks.app_id` |
 | `is_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Red flag toggle | `feedbacks.red_flag` |
-| `private_notes` | `TEXT` | No | — | — | Confidential mentor notes (isolated from student API) | `feedbacks.red_flag_comment` |
-| `escalated_to_institute`|`BOOLEAN`|No | `DEFAULT false` | — | Visible to Institute Director | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'open' CHECK (status IN ('open','under_review','resolved'))` | — | Escalation status | *New* |
+| `private_notes` | `TEXT` | No | — | — | Confidential mentor `Red Flag Comments` (isolated from student API) | `feedbacks.red_flag_comment` |
+| `escalated_to_institute`|`BOOLEAN`|No | `DEFAULT false` | — | Visible to Institute Placement Director when approved by Ops | *New* |
+| `resolution_notes` | `TEXT` | Yes | — | — | Internal Ops follow-up and resolution remarks | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'open' CHECK (status IN ('open','under_review','resolved'))` | — | Escalation triage status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `feedbacks.created` |
 
 ---
 
-### 3.12 `reflections`, 3.13 `gd_feedbacks`, 3.14 `workshop_feedbacks` & 3.15 `resume_scores`
+### 3.13 `reflections`, 3.14 `gd_feedbacks`, 3.15 `workshop_feedbacks` & 3.16 `resume_scores`
 
 #### `reflections`
 *Candidate feedback on 1:1 and group sessions (includes merged `reflection_all` data; `UNIQUE (appointment_id, mentee_user_id)`).*
@@ -1163,13 +1209,21 @@ erDiagram
     chat_threads ||--o{ chat_messages : "contains"
     appointments ||--o{ appointment_files : "attaches"
 
-    %% Rubrics, Evaluations & Feedbacks
-    services ||--o{ rubrics : "defines"
-    service_contexts ||--o{ rubrics : "aligns"
-    rubrics ||--o{ rubric_parameters : "measures"
+    %% Dynamic Rubrics, Scopes, Evaluations & Feedbacks
+    service_contexts ||--o{ service_context_scopes : "shared_across"
+    institutes ||--o{ service_context_scopes : "allowed_institute"
+    master_programs ||--o{ service_context_scopes : "optional_program_scope"
+    cohorts ||--o{ service_context_scopes : "optional_cohort_scope"
+    service_contexts ||--o{ context_feedback_fields : "configures_fields"
+    master_feedback_fields ||--o{ context_feedback_fields : "canonical_slug"
+    institutes ||--o{ context_feedback_fields : "institute_specific_field"
+    master_programs ||--o{ context_feedback_fields : "program_specific_field"
+    cohorts ||--o{ context_feedback_fields : "cohort_specific_field"
     appointments ||--o| evaluations : "evaluates"
-    evaluations ||--o{ evaluation_scores : "scored_by"
-    rubric_parameters ||--o{ evaluation_scores : "rates"
+    service_contexts ||--o{ evaluations : "evaluated_under"
+    evaluations ||--o{ evaluation_responses : "answers"
+    context_feedback_fields ||--o{ evaluation_responses : "answered_field"
+    master_feedback_fields ||--o{ evaluation_responses : "aggregates_competency"
     evaluations ||--o| evaluation_red_flags : "escalates_privately"
     appointments ||--o{ reflections : "candidate_feedback"
     users ||--o{ gd_feedbacks : "receives_gd_score"

@@ -70,9 +70,13 @@
     {
       id: 'm3',
       label: 'M3: Appointments, Chat & Rubrics',
-      title: 'Module 3 — Appointments (1:1 & Group), Dual-Mode Chat, Rubrics & Evaluations (15 Tables)',
+      title: 'Module 3 — Appointments (1:1 & Group), Dual-Mode Chat, Dynamic Multi-Institute Rubrics & Evaluations (16 Tables)',
       code: `erDiagram
     services ||--o{ service_contexts : "specializes"
+    service_contexts ||--o{ service_context_scopes : "shared_across_institutes"
+    institutes ||--o{ service_context_scopes : "allowed_institute"
+    master_programs ||--o{ service_context_scopes : "optional_program"
+    cohorts ||--o{ service_context_scopes : "optional_cohort"
     services ||--o{ appointments : "books (SMALLINT)"
     service_contexts ||--o{ appointments : "contextualizes"
     users ||--o{ appointments : "mentee_or_mentor"
@@ -82,13 +86,14 @@
     users ||--o{ chat_threads : "freemium_direct_dm"
     chat_threads ||--o{ chat_messages : "messages"
     appointments ||--o{ appointment_files : "resume_versions"
-    services ||--o{ rubrics : "defines"
-    service_contexts ||--o{ rubrics : "aligns"
-    rubrics ||--o{ rubric_parameters : "measures"
+    service_contexts ||--o{ context_feedback_fields : "dynamic_form_fields"
+    master_feedback_fields ||--o{ context_feedback_fields : "canonical_slug"
+    master_programs ||--o{ context_feedback_fields : "program_specific_question"
     appointments ||--o| evaluations : "evaluates"
-    evaluations ||--o{ evaluation_scores : "unpivoted_scores"
-    rubric_parameters ||--o{ evaluation_scores : "rates"
-    evaluations ||--o| evaluation_red_flags : "confidential_escalation"
+    service_contexts ||--o{ evaluations : "evaluated_under"
+    evaluations ||--o{ evaluation_responses : "dynamic_answers"
+    context_feedback_fields ||--o{ evaluation_responses : "field_config"
+    evaluations ||--o| evaluation_red_flags : "iso_isolated_escalation"
     appointments ||--o{ reflections : "candidate_review"
     users ||--o{ gd_feedbacks : "gd_rubric_scores"
     mentor_profiles ||--o{ workshop_feedbacks : "qr_workshop_rating"
@@ -649,7 +654,8 @@
       <ul>
         <li><strong>Identity Split:</strong> <code>users</code> holds pure authentication credentials; <code>user_details</code> holds display attributes and B2B <code>institute_id</code>; <code>user_account_statuses</code> holds current lifecycle state (1 row per user).</li>
         <li><strong>Mentor Vetting Isolation:</strong> Confidential Operations vetting columns (<code>approval_status</code>, <code>mentor_tier</code>, <code>do_not_use</code>, <code>search_keywords</code>, <code>internal_rank_score</code>, <code>admin_comments</code>) are physically separated into <code>mentor_admin_details</code> so public/mentor profile queries on <code>mentor_profiles</code> cannot leak internal evaluations.</li>
-        <li><strong>Red Flag Isolation:</strong> Mentor-reported student concerns live in <code>evaluation_red_flags</code>, isolated from student-facing <code>evaluations</code> endpoints.</li>
+        <li><strong>Red Flag &amp; Per-Field Visibility Isolation:</strong> Disciplinary student red flags live in a physically separate table (<code>evaluation_red_flags</code>) per ISO/IEC 27001 Defense-in-Depth so student serializers have zero read access, while stakeholder-specific fields (like <code>feedback_to_company</code> in Internship Session 3) are filtered dynamically via <code>context_feedback_fields.is_visible_to_student</code>.</li>
+        <li><strong>100% DB-Driven Multi-Institute &amp; Program Rubrics:</strong> Custom contexts can be shared across multiple institutes or academic programs via <code>service_context_scopes</code>, and program-specific questions (<code>master_programs</code>) can be added to any context via <code>context_feedback_fields</code> with zero code or DDL changes.</li>
         <li><strong>Dynamic Persona Preferences:</strong> <code>user_preferences</code> and <code>institute_preferences</code> use native <code>JSONB</code> key-value rows (storing <code>default_persona</code> and institutional policies like <code>allow_student_self_cancel</code> without cross-device session collisions).</li>
       </ul>
 
@@ -706,11 +712,12 @@
         </table>
       </div>
 
-      <h2>2. How Legacy Rubrics Unpivot into Clean Relational Tables</h2>
+      <h2>2. How Legacy Rubrics Unpivot into the Dynamic Form Engine</h2>
       <ul>
-        <li><strong><code>mock_interview_context</code> (15 rows)</strong> → Migrates into <code>service_contexts</code> (deduplicating typo row <code>Supplay Chain / Operations</code>).</li>
-        <li><strong><code>feedback_fields</code> (24 rows) + <code>feedback_categories</code> (42 rows)</strong> → <code>feedback_fields.fields</code> lists ordered legacy column slugs while <code>feedback_fields.label</code> packs <code>Title*Guidance$Title2*Guidance2</code>; <code>feedback_categories</code> maps each slug to its competency group (<code>Problem Solving Skills</code>, <code>Communication Skills</code>, <code>SIEP</code>, etc.). Together they normalize into <code>rubrics</code> and <code>rubric_parameters</code>.</li>
-        <li><strong><code>feedbacks</code> (59 wide columns)</strong> → Header fields (<code>overall_rating</code>, <code>overall_fit</code>, <code>action_point</code>) map to <code>evaluations</code>; individual rubric grades (<code>Need significant improvement</code>, <code>Average</code>, <code>Good</code>, <code>Excellent</code>, <code>Not Tested</code>) unpivot into <code>evaluation_scores</code>; confidential <code>red_flag</code> and <code>red_flag_comment</code> isolate into <code>evaluation_red_flags</code>.</li>
+        <li><strong><code>mock_interview_context</code> + Context Parameters Sheet (23 Active Contexts)</strong> → Migrates into <code>service_contexts</code> (deduplicating <code>Supplay Chain / Operations</code> and migrating deprecated <code>HR</code> rows into <code>Human Resources</code>). Custom B2B contexts map to multiple institutes/programs via <code>service_context_scopes</code>.</li>
+        <li><strong><code>feedback_categories</code> (42 rows) + Canonical Slugs</strong> → Normalizes into <code>master_feedback_fields</code> with clean typo-fixed slugs (<code>domain_or_industry_knowledge</code>, <code>business_acumen_and_strategic_thinking</code>, <code>suggestions</code>, <code>project_usefulness</code>) paired with <code>legacy_field_name</code> for automated 1:1 ETL lookup.</li>
+        <li><strong><code>feedback_fields</code> (24 rows) + Context Parameters Sheet</strong> → Unpacks into <code>context_feedback_fields</code> storing context-specific <code>label</code>, <code>explanation</code>, <code>button_type</code> (<code>option_button</code>, <code>dropdown</code>, <code>textarea</code>, <code>checkbox</code>), <code>options_config</code> JSONB (<code>1..4</code> weights or <code>Yes/No</code>), <code>is_visible_to_student</code>, and optional <code>institute_id</code> / <code>program_id</code> / <code>cohort_id</code> question overrides.</li>
+        <li><strong><code>feedbacks</code> (59 wide columns)</strong> → Submission metadata maps to <code>evaluations</code>; all non-red-flag ratings, dropdowns, and text areas (including <code>action_point</code>, <code>overall_fit</code>, and SIEP fields) unpivot into <code>evaluation_responses</code>; confidential <code>red_flag</code> and <code>red_flag_comment</code> isolate into <code>evaluation_red_flags</code>.</li>
       </ul>
 
       <h2>3. Critical ETL Data Sanitization Rules</h2>
