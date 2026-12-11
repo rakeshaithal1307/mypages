@@ -1,4 +1,4 @@
-# Module 3: Operations, Group Webinars, Chat, Rubrics & Evaluations
+# Module 3: Operations, Group Webinars, Chat, Dynamic Rubrics & Reflections
 
 > Part of the **GoCrackIt (GCI) PostgreSQL Database Architecture (v4.0)**. Every table automatically includes UTC trigger-managed audit columns (`created_by`, `created_at`, `updated_by`, `updated_at`).
 
@@ -276,7 +276,7 @@
 
 ---
 
-## 3.13.1 `reflections`
+## 3.13 `reflections`
 
 **Why This Table Exists:** Captures candidate ratings and takeaways on 1:1 and group sessions (merging `reflection` + `reflection_all` + `one_to_many_feedbacks`, keyed by `UNIQUE (appointment_id, mentee_user_id)`).
 
@@ -296,84 +296,6 @@
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | `reflection.created` |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
 | `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | `reflection.created` |
-
----
-
-## 3.13.2 `gd_feedbacks`
-
-**Why This Table Exists:** Captures structured 1–5 Group Discussion rubric scores (`content_quality`, `communication`, `leadership`, `build_on_others_points`, `consistency_of_participation`, `gd_topic`, `remarks`).
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | GD feedback ID | `gd_feedbacks.id` |
-| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE RESTRICT` | Evaluated candidate | `gd_feedbacks.candidate_id` |
-| `mentor_user_id` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | Evaluating mentor | `gd_feedbacks.mentor_name` |
-| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE SET NULL` | Cohort batch | `gd_feedbacks.institute` |
-| `session_date` | `DATE` | No | — | — | Date of GD session | `gd_feedbacks.date` |
-| `gd_topic` | `TEXT` | Yes | — | — | Discussion topic | `gd_feedbacks.gd_topic` |
-| `content_quality` | `SMALLINT` | Yes | `CHECK (content_quality BETWEEN 1 AND 5)` | — | Content score (1–5) | `gd_feedbacks.content_quality` |
-| `communication` | `SMALLINT` | Yes | `CHECK (communication BETWEEN 1 AND 5)` | — | Communication score (1–5) | `gd_feedbacks.communication` |
-| `leadership` | `SMALLINT` | Yes | `CHECK (leadership BETWEEN 1 AND 5)` | — | Leadership score (1–5) | `gd_feedbacks.leadership` |
-| `build_on_others_points` | `SMALLINT` | Yes | `CHECK (build_on_others_points BETWEEN 1 AND 5)` | — | Collaboration score (1–5) | `gd_feedbacks.build_on_others_points` |
-| `consistency_of_participation` | `SMALLINT` | Yes | `CHECK (consistency_of_participation BETWEEN 1 AND 5)` | — | Participation score (1–5) | `gd_feedbacks.consistency_of_participation` |
-| `remarks` | `TEXT` | Yes | — | — | Written mentor remarks | `gd_feedbacks.remarks` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'submitted' CHECK (status IN ('submitted','archived'))` | — | Feedback status | *New* |
-| `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
-| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
-| `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
-| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
-
----
-
-## 3.13.3 `workshop_feedbacks`
-
-**Why This Table Exists:** Captures QR-code feedback for open/B2C workshops (`session_code`) that don't have an `appointment_id` or `institute_id`.
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Workshop feedback ID | `workshop_feedbacks.id` |
-| `mentee_user_id` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | Linked user (resolved via email if registered) | `workshop_feedbacks.candidate_email` |
-| `mentor_id` | `UUID` | Yes | — | `mentor_profiles(id) ON DELETE SET NULL` | Workshop mentor | `workshop_feedbacks.mentor_id` |
-| `candidate_email` | `VARCHAR(255)` | No | — | — | Respondent email | `workshop_feedbacks.candidate_email` |
-| `candidate_name` | `VARCHAR(255)` | Yes | — | — | Respondent name | `workshop_feedbacks.candidate_name` |
-| `session_code` | `VARCHAR(100)` | Yes | — | — | Workshop code (GCIWorkshop, B2C) | `workshop_feedbacks.session_code` |
-| `topic` | `VARCHAR(255)` | Yes | — | — | Workshop topic | `workshop_feedbacks.topic` |
-| `session_rating` | `SMALLINT` | No | `CHECK (session_rating BETWEEN 1 AND 5)` | — | Overall session rating (1–5) | `workshop_feedbacks.session_rating` |
-| `mentor_rating` | `SMALLINT` | No | `CHECK (mentor_rating BETWEEN 1 AND 5)` | — | Mentor rating (1–5) | `workshop_feedbacks.mentor_rating` |
-| `learnings` | `TEXT` | Yes | — | — | Key takeaways | `workshop_feedbacks.learnings_from_session` |
-| `other_comments` | `TEXT` | Yes | — | — | Additional remarks | `workshop_feedbacks.other_comments` |
-| `feedback_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | UTC submission time | `workshop_feedbacks.feedback_date` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Record status | *New* |
-| `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
-| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
-| `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
-| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
-
----
-
-## 3.13.4 `resume_scores`
-
-**Why This Table Exists:** Stores Excel-uploaded quantitative resume & profile ratings (`resume_strength`, `profile_strength`, `communication_skill`, `resume_fitment_to_major`, `mentor_comments`) feeding admin analytics.
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Resume score ID | `resume_score.id` |
-| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Evaluated candidate | `resume_score.candidate_id` |
-| `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Evaluating mentor | `resume_score.mentor_id` |
-| `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE SET NULL` | Optional linked appointment (0 -> NULL) | `resume_score.app_id` |
-| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE SET NULL` | Target cohort | `resume_score.cand_identifier` |
-| `score_date` | `DATE` | Yes | — | — | Scoring date (0000-00-00 -> NULL) | `resume_score.date` |
-| `app_type` | `VARCHAR(50)` | Yes | — | — | Session/upload type | `resume_score.app_type` |
-| `resume_strength` | `NUMERIC(3,1)` | Yes | — | — | Resume strength rating | `resume_score.resume_strength` |
-| `profile_strength` | `NUMERIC(3,1)` | Yes | — | — | Overall profile rating | `resume_score.profile_strength` |
-| `communication_skill` | `NUMERIC(3,1)` | Yes | — | — | Communication score | `resume_score.communication_skill` |
-| `resume_fitment_to_major` | `NUMERIC(3,1)` | Yes | — | — | Alignment to target domain/major | `resume_score.resume_fitment_to_major` |
-| `mentor_comments` | `TEXT` | Yes | — | — | Written summary | `resume_score.mentor_comments` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Score status | *New* |
-| `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
-| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
-| `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
-| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
 
 ---
 

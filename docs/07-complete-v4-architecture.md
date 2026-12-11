@@ -11,6 +11,7 @@
 > 6. **`CHECK` Constraints & Standardization:** Replaced `is_active` with constrained multi-value `status` (`CHECK`), renamed `display_order` to `sequence`, removed `mentee_service_credits` (`packages_for_candidates`), and kept `master_ic_igc_codes` (dropped `master_industry`).
 > 7. **Expanded Scope Tables Added:** `candidate_one_to_one_resources`, `candidate_resources`, `case_studies`, complete CDP tables, `gd_feedbacks`, `workshop_feedbacks`, `resume_scores`, `mentor_badges` / `mentor_badges_assigned`, `questionbank_*` (3 tables), `quiz_*` (6 tables, excluding all 35 GoWin `q_*` tables), `contacts`, `hubspot_registrations`, `gocrackit_announcements`, and `terms_and_conditions`.
 > 8. **Dynamic Multi-Institute & Program-Scoped Rubrics Engine:** Replaced rigid rubric wrappers with a 100% DB-driven form engine (`service_contexts`, `service_context_scopes`, `master_feedback_fields` with typo-cleaned `field_code` + `legacy_field_name`, `context_feedback_fields` with `button_type`, `options_config` JSONB, `is_visible_to_student`, and institute/program/cohort question overrides, `evaluations`, `evaluation_responses`, and ISO 27001 physically isolated `evaluation_red_flags`; deprecated `HR` context merged into `Human Resources`).
+> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–4 (43 Core Phase-1 Platform Tables)** first, followed by **Section 5: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
 
 ---
 
@@ -433,7 +434,7 @@
 
 ---
 
-## 3. Operations, Group Webinars, Chat, Rubrics & Evaluations
+## 3. Operations, Group Webinars, Chat, Dynamic Rubrics & Reflections
 
 ### 3.1 `service_contexts`
 *Master catalog of evaluation contexts per service (`HR` migrated into `Human Resources`). Global contexts use `is_global = true`; custom contexts set `is_global = false` and map via `service_context_scopes`.*
@@ -653,9 +654,7 @@
 
 ---
 
-### 3.13 `reflections`, 3.14 `gd_feedbacks`, 3.15 `workshop_feedbacks` & 3.16 `resume_scores`
-
-#### `reflections`
+### 3.13 `reflections`
 *Candidate feedback on 1:1 and group sessions (includes merged `reflection_all` data; `UNIQUE (appointment_id, mentee_user_id)`).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -671,6 +670,242 @@
 | `is_testimonial_allowed`|`BOOLEAN`|No| `DEFAULT true` | — | Public testimonial consent | `reflection.show_this_review` |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','hidden','archived'))` | — | Reflection visibility | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `reflection.created` |
+
+---
+
+## 4. Financial Operations, Notifications & Graph Sync
+
+### 4.1 `payments`
+*Candidate payment gateway transaction ledger (Razorpay / Cashfree / Instamojo) supporting multiple retry attempts and partial refunds.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Transaction ID | *New* |
+| `user_id` | `UUID` | Yes | — | `users(id) ON DELETE RESTRICT` | Paying candidate (resolved via `app_id` if `candidate_id=0`) | `appointment_payment.candidate_id` |
+| `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE SET NULL` | Linked 1:1 / group booking | `appointment_payment.app_id` |
+| `payment_gateway` | `VARCHAR(50)` | No | — | — | `razorpay`, `cashfree`, `instamojo`, `institutional` | *New* |
+| `gateway_order_id` | `VARCHAR(255)` | Yes | — | — | Order reference | *New* |
+| `gateway_transaction_id`|`VARCHAR(255)`| Yes | `UNIQUE` | — | Gateway payment ID (`MOJO...`, `pay_...`) | `appointment_payment.payment_id` |
+| `gross_amount` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Base checkout amount before discount | `appointment_payment.amount` |
+| `discount_amount` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Coupon / promo discount applied | *New* |
+| `tax_amount` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | GST / tax component for invoicing | *New* |
+| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Net settled amount | `appointment_payment.amount` |
+| `currency` | `VARCHAR(10)` | No | `DEFAULT 'INR'` | — | Currency code | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'initiated' CHECK (status IN ('initiated','captured','failed','refunded','partially_refunded'))` | — | Payment state | `appointment_payment.status` |
+| `gateway_payload` | `JSONB` | Yes | — | — | Raw webhook payload | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `appointment_payment.last_update` |
+
+---
+
+### 4.2 `mentor_payouts` & 4.3 `mentor_expenses`
+
+#### `mentor_payouts`
+*Supports per-appointment payouts, group workshops, and flat B2B campus day-rates.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Payout record ID | `mentor_payment.id` |
+| `payout_type` | `VARCHAR(30)` | No | `DEFAULT 'per_appointment' CHECK (payout_type IN ('per_appointment','campus_day_rate','group_session'))` | — | Settlement model | *New* |
+| `appointment_id` | `UUID` | Yes | *(Partial unique index where non-null)* | `appointments(id) ON DELETE RESTRICT` | Linked session (`NULL` for `campus_day_rate`) | `mentor_payment.app_id` / `one_to_many_sessions` |
+| `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Beneficiary mentor | `mentor_payment.mentor_id` |
+| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (for campus day-rates) | `mentor_per_day_sessions.institute` |
+| `session_date` | `DATE` | Yes | — | — | Campus visit date | `mentor_per_day_sessions.session_date` |
+| `sessions_count` | `INTEGER` | No | `DEFAULT 1` | — | Sessions covered | `mentor_per_day_sessions.no_of_sessions` |
+| `amount_promised` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Promised honorarium | `mentor_payment.amount` / `mentor_per_day_sessions.amount_promised` |
+| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Actually settled amount | `mentor_payment.amount_paid` |
+| `payment_status` | `VARCHAR(30)` | No | `DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid','in_processing','paid','disputed'))` | — | Settlement status | `payment_status` |
+| `settlement_date` | `TIMESTAMPTZ` | Yes | — | — | UTC settlement date | `payment_date` |
+| `remarks` | `TEXT` | Yes | — | — | Accounts notes | `remarks` |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `updated_date` |
+
+#### `mentor_expenses`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Expense ID | `mentor_expenses.id` |
+| `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Claiming mentor | `mentor_expenses.mentor_id` |
+| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (via `cohort_code`) | `mentor_expenses.institute` |
+| `expense_date` | `DATE` | No | — | — | Expense date | `mentor_expenses.date` |
+| `category` | `VARCHAR(50)` | No | — | — | `travel`, `hotel`, `food`, `transit` | `mentor_expenses.category` |
+| `payment_mode` | `VARCHAR(50)` | Yes | — | — | Reimbursement mode | `mentor_expenses.mode_of_payment` |
+| `amount` | `NUMERIC(10,2)`| No | — | — | Amount claimed | `mentor_expenses.amount` |
+| `bill_receipt_url` | `TEXT` | Yes | — | — | Receipt image URL (Nullable for legacy rows) | `mentor_expenses.link_to_bills` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (status IN ('pending','approved','reimbursed','rejected'))` | — | Claim status | `expense_payment_status` |
+| `remarks` | `TEXT` | Yes | — | — | Notes / rejection reason | `mentor_expenses.remarks` |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `created_date` / `updated_date` |
+
+---
+
+### 4.4 `notifications_log` & 4.5 `graph_sync_outbox`
+
+#### `notifications_log`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential ID | *New* |
+| `recipient_user_id`|`UUID` | No | — | `users(id) ON DELETE CASCADE` | Recipient user | *New* |
+| `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE CASCADE` | Linked appointment (for 12h/30m reminder tracking) | `12hr_reminder` / `30minutes_reminder` |
+| `channel` | `VARCHAR(20)` | No | `CHECK (channel IN ('email','whatsapp'))` | — | Notification channel | *New* |
+| `template_code` | `VARCHAR(100)` | No | — | — | Template key (`REMINDER_12H`, `SESSION_BOOKED`) | *New* |
+| `destination` | `VARCHAR(255)` | No | — | — | Email or phone | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'queued' CHECK (status IN ('queued','sent','failed','delivered'))` | — | Dispatch status | *New* |
+| `scheduled_for` | `TIMESTAMPTZ` | No | — | — | Scheduled UTC time | *New* |
+| `sent_at` | `TIMESTAMPTZ` | Yes | — | — | Actual UTC dispatch time | *New* |
+| `error_message` | `TEXT` | Yes | — | — | Gateway error details | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+#### `graph_sync_outbox`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Queue ID | *New* |
+| `event_type` | `VARCHAR(100)` | No | — | — | `USER_UPSERT`, `EXPERIENCE_SYNC`, `EDGE_CONNECT` | *New* |
+| `payload` | `JSONB` | No | — | — | Cypher ingestion payload | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (status IN ('pending','processed','failed'))` | — | Processing status | *New* |
+| `retry_count` | `INTEGER` | No | `DEFAULT 0` | — | Retry counter | *New* |
+| `last_error` | `TEXT` | Yes | — | — | Sync error message | *New* |
+| `processed_at` | `TIMESTAMPTZ` | Yes | — | — | UTC completion time | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+---
+
+## 5. Additional Tables (Legacy Backup, Retention & Phase-2 "Migrate As-Is")
+
+> [!IMPORTANT]
+> **Why These 27 Tables Are Separated Here:**
+> The tables in Section 5 are migrated into PostgreSQL primarily for **historical data backup, operational continuity, static content retention, or Phase-2 roadmap features** ("migrate as-is" with standardized UTC audit columns), rather than core Phase-1 application redesign scope.
+
+### 5.1 `saf_forms` (Phase 2 — Migrate As-Is)
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique SAF ID | `sa_forms.id` |
+| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Candidate author (resolved via `email`) | `sa_forms.email` |
+| `career_interests` | `TEXT` | Yes | — | — | Career interests | `sa_forms.interest` |
+| `likes_in_career` | `TEXT` | Yes | — | — | Career enjoyments | `sa_forms.likes_in_career` |
+| `strengths` | `TEXT` | Yes | — | — | Core strengths | `sa_forms.strengths` |
+| `weaknesses` | `TEXT` | Yes | — | — | Areas for improvement | `sa_forms.weaknesses` |
+| `skills` | `TEXT` | Yes | — | — | Self-assessed skills | `sa_forms.skills` |
+| `accomplishments` | `TEXT` | Yes | — | — | Key achievements | `sa_forms.accomplishments` |
+| `personal_brand` | `TEXT` | Yes | — | — | Brand positioning statement | `sa_forms.describe_as_a_brand` |
+| `start_doing` | `TEXT` | Yes | — | — | Habits to start | `sa_forms.start_doing` |
+| `continue_doing` | `TEXT` | Yes | — | — | Habits to continue | `sa_forms.continue_doing` |
+| `stop_doing` | `TEXT` | Yes | — | — | Habits to stop | `sa_forms.stop_doing` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'submitted' CHECK (status IN ('draft','submitted','archived'))` | — | Form state | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `sa_forms.created_date` |
+
+---
+
+### 5.2 `cdp_master_goals`, `cdp_categories`, `cdp_candidate_goals`, `cdp_plans` & `cdp_sample_plans`
+
+#### `cdp_master_goals`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique goal ID | `cdp_master_goals.id` |
+| `goal_name` | `VARCHAR(255)` | No | `UNIQUE` | — | Goal title (`Management Consulting`, `Finance`) | `cdp_master_goals.goal_name` |
+| `image_url` | `TEXT` | Yes | — | — | Goal cover image S3 URL | `cdp_master_goals.image_url` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Catalog status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+#### `cdp_categories`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique category ID | `cdp_category.id` |
+| `category_name` | `VARCHAR(150)` | No | `UNIQUE` | — | e.g., `Subject Knowledge`, `Industry & Company knowledge` | `cdp_category.category_name` |
+| `info` | `TEXT` | Yes | — | — | Explanatory guidance | `cdp_category.info` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Catalog status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+#### `cdp_candidate_goals`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Mapping ID | `cdp_candidate_goals` |
+| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Candidate selecting goal | `cdp_candidate_goals` |
+| `goal_id` | `UUID` | No | — | `cdp_master_goals(id) ON DELETE RESTRICT` | Target CDP goal | `cdp_candidate_goals` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Mapping status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+#### `cdp_plans` & `cdp_sample_plans`
+*Candidate action plans (`cd_plans`) and reusable goal templates (`cd_sample_plans`).*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Action item / template ID | `cd_plans.id` / `cd_sample_plans.id` |
+| `mentee_user_id` | `UUID` | Yes | — | `users(id) ON DELETE CASCADE` | Owner (`NULL` for `cdp_sample_plans` templates) | `cd_plans.email` |
+| `goal_id` | `UUID` | Yes | — | `cdp_master_goals(id) ON DELETE SET NULL` | Linked master goal | `cd_plans.goal_id` |
+| `category_id` | `UUID` | Yes | — | `cdp_categories(id) ON DELETE SET NULL` | Linked development category | `cd_plans.category_id` |
+| `action_item` | `TEXT` | No | — | — | Concrete action step | `cd_plans.action` |
+| `resources` | `TEXT` | Yes | — | — | Books, courses, prep links | `cd_plans.resources` |
+| `start_date` | `DATE` | Yes | — | — | Planned start date | `cd_plans.start_date` |
+| `target_end_date` | `DATE` | Yes | — | — | Target completion date | `cd_plans.end_date` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'not_started' CHECK (status IN ('not_started','in_progress','completed','deferred'))` | — | Progress status | `cd_plans.status` |
+| `remarks` | `TEXT` | Yes | — | — | Progress notes | `cd_plans.remarks` |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `cd_plans.created_date` |
+
+*(Note: `cdp_sample_plans` mirrors the same columns without `mentee_user_id`, serving as master templates.)*
+
+---
+
+### 5.3 `candidate_one_to_one_resources` & `candidate_resources`
+
+#### `candidate_one_to_one_resources`
+*Personal Google Drive links, recording summaries, and session durations per candidate/appointment.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Resource ID | `candidate_one_to_one_resources.id` |
+| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Target candidate (resolved via `email`) | `email` |
+| `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE SET NULL` | Linked appointment (`0` -> `NULL`) | `app_id` |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE SET NULL` | Associated cohort | `admin_identifier` |
+| `resource_link` | `TEXT` | No | — | — | Google Drive / recording URL | `resource_link` |
+| `drive_file_id` | `VARCHAR(255)` | Yes | — | — | Extracted Drive file ID | `drive_file_id` |
+| `summary_link` | `TEXT` | Yes | — | — | Link to AI/written session summary | `summary_link` |
+| `description` | `TEXT` | Yes | — | — | Session/resource title | `description` |
+| `duration_in_minutes`|`NUMERIC(6,2)`| Yes | — | — | Recording duration | `duration_in_minutes` |
+| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Display sort order | `section_order` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Visibility status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+#### `candidate_resources`
+*Cohort-level preparation guides, SlideShare embeds, and document links.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Cohort resource ID | `candidate_resources.id` |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | Target cohort batch | `cand_identifier` |
+| `title` | `VARCHAR(255)` | Yes | — | — | Resource title | `title` |
+| `resource_description`| `TEXT` | Yes | — | — | Category / description (`Best Practices`) | `resource_description` |
+| `resource_url` | `TEXT` | Yes | — | — | Direct clean resource URL | `resource_link_new` |
+| `embed_html` | `TEXT` | Yes | — | — | Legacy iframe embed markup | `resource_link` |
+| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Display sort order | `section_order` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Visibility status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+---
+
+### 5.4 `session_transcripts` & `session_insights`
+
+#### `session_transcripts`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Transcript ID | `transcripts.id` |
+| `appointment_id` | `UUID` | No | `UNIQUE` | `appointments(id) ON DELETE CASCADE` | Linked appointment | `transcripts.app_id` |
+| `raw_transcript` | `TEXT` | No | — | — | Full transcript text | `transcripts.transcript` |
+| `audio_recording_url`| `TEXT` | Yes | — | — | Drive / S3 recording URI | `transcripts.resource_link` |
+| `duration_seconds` | `INTEGER` | Yes | — | — | Duration in seconds | *New* |
+| `speech_engine` | `VARCHAR(50)` | Yes | — | — | Engine (`google_meet`, `whisper`) | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'completed' CHECK (status IN ('pending','processing','completed','failed'))` | — | Processing state | `transcripts.processed` |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+#### `session_insights`
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential insight ID | *New* |
+| `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Parent appointment | `transcript_*.app_id` |
+| `insight_type` | `VARCHAR(50)` | No | `CHECK (insight_type IN ('quote','keyword','qna','case_study','strengths_weaknesses'))` | — | Extracted insight category | *New* |
+| `content_payload` | `JSONB` | No | — | — | Structured extracted data | `transcript_keywords`/`quotes`/`q_n_a`/`case_study` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived','superseded'))` | — | Insight status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+---
+
+### 5.5 `gd_feedbacks`, 5.6 `workshop_feedbacks` & 5.7 `resume_scores`
 
 #### `gd_feedbacks`
 *Group Discussion (GD) structured 1–5 evaluation rubric scores.*
@@ -734,144 +969,7 @@
 
 ---
 
-## 4. Candidate Roadmaps (SAF, CDP), Resources & Transcripts
-
-### 4.1 `saf_forms` (Phase 2 Migration)
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique SAF ID | `sa_forms.id` |
-| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Candidate author (resolved via `email`) | `sa_forms.email` |
-| `career_interests` | `TEXT` | Yes | — | — | Career interests | `sa_forms.interest` |
-| `likes_in_career` | `TEXT` | Yes | — | — | Career enjoyments | `sa_forms.likes_in_career` |
-| `strengths` | `TEXT` | Yes | — | — | Core strengths | `sa_forms.strengths` |
-| `weaknesses` | `TEXT` | Yes | — | — | Areas for improvement | `sa_forms.weaknesses` |
-| `skills` | `TEXT` | Yes | — | — | Self-assessed skills | `sa_forms.skills` |
-| `accomplishments` | `TEXT` | Yes | — | — | Key achievements | `sa_forms.accomplishments` |
-| `personal_brand` | `TEXT` | Yes | — | — | Brand positioning statement | `sa_forms.describe_as_a_brand` |
-| `start_doing` | `TEXT` | Yes | — | — | Habits to start | `sa_forms.start_doing` |
-| `continue_doing` | `TEXT` | Yes | — | — | Habits to continue | `sa_forms.continue_doing` |
-| `stop_doing` | `TEXT` | Yes | — | — | Habits to stop | `sa_forms.stop_doing` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'submitted' CHECK (status IN ('draft','submitted','archived'))` | — | Form state | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `sa_forms.created_date` |
-
----
-
-### 4.2 `cdp_master_goals`, `cdp_categories`, `cdp_candidate_goals`, `cdp_plans` & `cdp_sample_plans`
-
-#### `cdp_master_goals`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique goal ID | `cdp_master_goals.id` |
-| `goal_name` | `VARCHAR(255)` | No | `UNIQUE` | — | Goal title (`Management Consulting`, `Finance`) | `cdp_master_goals.goal_name` |
-| `image_url` | `TEXT` | Yes | — | — | Goal cover image S3 URL | `cdp_master_goals.image_url` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Catalog status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-#### `cdp_categories`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique category ID | `cdp_category.id` |
-| `category_name` | `VARCHAR(150)` | No | `UNIQUE` | — | e.g., `Subject Knowledge`, `Industry & Company knowledge` | `cdp_category.category_name` |
-| `info` | `TEXT` | Yes | — | — | Explanatory guidance | `cdp_category.info` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Catalog status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-#### `cdp_candidate_goals`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Mapping ID | `cdp_candidate_goals` |
-| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Candidate selecting goal | `cdp_candidate_goals` |
-| `goal_id` | `UUID` | No | — | `cdp_master_goals(id) ON DELETE RESTRICT` | Target CDP goal | `cdp_candidate_goals` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Mapping status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-#### `cdp_plans` & `cdp_sample_plans`
-*Candidate action plans (`cd_plans`) and reusable goal templates (`cd_sample_plans`).*
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Action item / template ID | `cd_plans.id` / `cd_sample_plans.id` |
-| `mentee_user_id` | `UUID` | Yes | — | `users(id) ON DELETE CASCADE` | Owner (`NULL` for `cdp_sample_plans` templates) | `cd_plans.email` |
-| `goal_id` | `UUID` | Yes | — | `cdp_master_goals(id) ON DELETE SET NULL` | Linked master goal | `cd_plans.goal_id` |
-| `category_id` | `UUID` | Yes | — | `cdp_categories(id) ON DELETE SET NULL` | Linked development category | `cd_plans.category_id` |
-| `action_item` | `TEXT` | No | — | — | Concrete action step | `cd_plans.action` |
-| `resources` | `TEXT` | Yes | — | — | Books, courses, prep links | `cd_plans.resources` |
-| `start_date` | `DATE` | Yes | — | — | Planned start date | `cd_plans.start_date` |
-| `target_end_date` | `DATE` | Yes | — | — | Target completion date | `cd_plans.end_date` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'not_started' CHECK (status IN ('not_started','in_progress','completed','deferred'))` | — | Progress status | `cd_plans.status` |
-| `remarks` | `TEXT` | Yes | — | — | Progress notes | `cd_plans.remarks` |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `cd_plans.created_date` |
-
-*(Note: `cdp_sample_plans` mirrors the same columns without `mentee_user_id`, serving as master templates.)*
-
----
-
-### 4.3 `candidate_one_to_one_resources` & `candidate_resources`
-
-#### `candidate_one_to_one_resources`
-*Personal Google Drive links, recording summaries, and session durations per candidate/appointment.*
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Resource ID | `candidate_one_to_one_resources.id` |
-| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Target candidate (resolved via `email`) | `email` |
-| `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE SET NULL` | Linked appointment (`0` -> `NULL`) | `app_id` |
-| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE SET NULL` | Associated cohort | `admin_identifier` |
-| `resource_link` | `TEXT` | No | — | — | Google Drive / recording URL | `resource_link` |
-| `drive_file_id` | `VARCHAR(255)` | Yes | — | — | Extracted Drive file ID | `drive_file_id` |
-| `summary_link` | `TEXT` | Yes | — | — | Link to AI/written session summary | `summary_link` |
-| `description` | `TEXT` | Yes | — | — | Session/resource title | `description` |
-| `duration_in_minutes`|`NUMERIC(6,2)`| Yes | — | — | Recording duration | `duration_in_minutes` |
-| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Display sort order | `section_order` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Visibility status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-#### `candidate_resources`
-*Cohort-level preparation guides, SlideShare embeds, and document links.*
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Cohort resource ID | `candidate_resources.id` |
-| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | Target cohort batch | `cand_identifier` |
-| `title` | `VARCHAR(255)` | Yes | — | — | Resource title | `title` |
-| `resource_description`| `TEXT` | Yes | — | — | Category / description (`Best Practices`) | `resource_description` |
-| `resource_url` | `TEXT` | Yes | — | — | Direct clean resource URL | `resource_link_new` |
-| `embed_html` | `TEXT` | Yes | — | — | Legacy iframe embed markup | `resource_link` |
-| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Display sort order | `section_order` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived'))` | — | Visibility status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
----
-
-### 4.4 `session_transcripts` & `session_insights`
-
-#### `session_transcripts`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Transcript ID | `transcripts.id` |
-| `appointment_id` | `UUID` | No | `UNIQUE` | `appointments(id) ON DELETE CASCADE` | Linked appointment | `transcripts.app_id` |
-| `raw_transcript` | `TEXT` | No | — | — | Full transcript text | `transcripts.transcript` |
-| `audio_recording_url`| `TEXT` | Yes | — | — | Drive / S3 recording URI | `transcripts.resource_link` |
-| `duration_seconds` | `INTEGER` | Yes | — | — | Duration in seconds | *New* |
-| `speech_engine` | `VARCHAR(50)` | Yes | — | — | Engine (`google_meet`, `whisper`) | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'completed' CHECK (status IN ('pending','processing','completed','failed'))` | — | Processing state | `transcripts.processed` |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-#### `session_insights`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential insight ID | *New* |
-| `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Parent appointment | `transcript_*.app_id` |
-| `insight_type` | `VARCHAR(50)` | No | `CHECK (insight_type IN ('quote','keyword','qna','case_study','strengths_weaknesses'))` | — | Extracted insight category | *New* |
-| `content_payload` | `JSONB` | No | — | — | Structured extracted data | `transcript_keywords`/`quotes`/`q_n_a`/`case_study` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived','superseded'))` | — | Insight status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
----
-
-## 5. Question Bank, Quizzes, CMS & Lead Capture
-
-### 5.1 `questionbank_domains`
+### 5.8 `questionbank_domains`
 *Prep domains for static Question Bank pages (`Marketing`, `Finance`, etc.).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -883,7 +981,7 @@
 
 ---
 
-### 5.2 `questionbank_categories`
+### 5.9 `questionbank_categories`
 *Question Bank categories (`Key companies trends`, `Key industry and domain trends`).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -895,7 +993,7 @@
 
 ---
 
-### 5.3 `questionbank_questions`
+### 5.10 `questionbank_questions`
 *Excel-populated interview prep questions with multi-tier answer rubrics.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -913,8 +1011,8 @@
 
 ---
 
-### 5.4 `quiz_topics` & 5.5 `quiz_topic_institutes`
-*(Note: Migrates platform `quiz_*` tables while excluding all 35 GoWin Quiz App `q_*` tables.)*
+### 5.11 `quiz_topics` & 5.12 `quiz_topic_institutes`
+*(Note: Migrates platform `quiz_*` tables as-is while excluding all 35 GoWin Quiz App `q_*` tables.)*
 
 #### `quiz_topics`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -937,7 +1035,7 @@
 
 ---
 
-### 5.6 `quiz_questions` & 5.7 `quiz_answers`
+### 5.13 `quiz_questions` & 5.14 `quiz_answers`
 
 #### `quiz_questions`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -964,7 +1062,7 @@
 
 ---
 
-### 5.8 `quiz_candidate_responses` & 5.9 `quiz_candidate_scores`
+### 5.15 `quiz_candidate_responses` & 5.16 `quiz_candidate_scores`
 
 #### `quiz_candidate_responses`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -990,7 +1088,7 @@
 
 ---
 
-### 5.10 `case_studies`, 5.11 `gocrackit_announcements` & 5.12 `terms_and_conditions`
+### 5.17 `case_studies`, 5.18 `gocrackit_announcements` & 5.19 `terms_and_conditions`
 
 #### `case_studies`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1030,7 +1128,7 @@
 
 ---
 
-### 5.13 `contacts` & 5.14 `hubspot_registrations`
+### 5.20 `contacts` & 5.21 `hubspot_registrations`
 
 #### `contacts`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1058,100 +1156,7 @@
 
 ---
 
-## 6. Financial Operations, Notifications & Graph Sync
-
-### 6.1 `payments`
-*Candidate payment gateway transaction ledger (Razorpay / Cashfree / Instamojo) supporting multiple retry attempts and partial refunds.*
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Transaction ID | *New* |
-| `user_id` | `UUID` | Yes | — | `users(id) ON DELETE RESTRICT` | Paying candidate (resolved via `app_id` if `candidate_id=0`) | `appointment_payment.candidate_id` |
-| `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE SET NULL` | Linked 1:1 / group booking | `appointment_payment.app_id` |
-| `payment_gateway` | `VARCHAR(50)` | No | — | — | `razorpay`, `cashfree`, `instamojo`, `institutional` | *New* |
-| `gateway_order_id` | `VARCHAR(255)` | Yes | — | — | Order reference | *New* |
-| `gateway_transaction_id`|`VARCHAR(255)`| Yes | `UNIQUE` | — | Gateway payment ID (`MOJO...`, `pay_...`) | `appointment_payment.payment_id` |
-| `gross_amount` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Base checkout amount before discount | `appointment_payment.amount` |
-| `discount_amount` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Coupon / promo discount applied | *New* |
-| `tax_amount` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | GST / tax component for invoicing | *New* |
-| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Net settled amount | `appointment_payment.amount` |
-| `currency` | `VARCHAR(10)` | No | `DEFAULT 'INR'` | — | Currency code | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'initiated' CHECK (status IN ('initiated','captured','failed','refunded','partially_refunded'))` | — | Payment state | `appointment_payment.status` |
-| `gateway_payload` | `JSONB` | Yes | — | — | Raw webhook payload | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `appointment_payment.last_update` |
-
----
-
-### 6.2 `mentor_payouts` & 6.3 `mentor_expenses`
-
-#### `mentor_payouts`
-*Supports per-appointment payouts, group workshops, and flat B2B campus day-rates.*
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Payout record ID | `mentor_payment.id` |
-| `payout_type` | `VARCHAR(30)` | No | `DEFAULT 'per_appointment' CHECK (payout_type IN ('per_appointment','campus_day_rate','group_session'))` | — | Settlement model | *New* |
-| `appointment_id` | `UUID` | Yes | *(Partial unique index where non-null)* | `appointments(id) ON DELETE RESTRICT` | Linked session (`NULL` for `campus_day_rate`) | `mentor_payment.app_id` / `one_to_many_sessions` |
-| `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Beneficiary mentor | `mentor_payment.mentor_id` |
-| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (for campus day-rates) | `mentor_per_day_sessions.institute` |
-| `session_date` | `DATE` | Yes | — | — | Campus visit date | `mentor_per_day_sessions.session_date` |
-| `sessions_count` | `INTEGER` | No | `DEFAULT 1` | — | Sessions covered | `mentor_per_day_sessions.no_of_sessions` |
-| `amount_promised` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Promised honorarium | `mentor_payment.amount` / `mentor_per_day_sessions.amount_promised` |
-| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Actually settled amount | `mentor_payment.amount_paid` |
-| `payment_status` | `VARCHAR(30)` | No | `DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid','in_processing','paid','disputed'))` | — | Settlement status | `payment_status` |
-| `settlement_date` | `TIMESTAMPTZ` | Yes | — | — | UTC settlement date | `payment_date` |
-| `remarks` | `TEXT` | Yes | — | — | Accounts notes | `remarks` |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `updated_date` |
-
-#### `mentor_expenses`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Expense ID | `mentor_expenses.id` |
-| `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Claiming mentor | `mentor_expenses.mentor_id` |
-| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (via `cohort_code`) | `mentor_expenses.institute` |
-| `expense_date` | `DATE` | No | — | — | Expense date | `mentor_expenses.date` |
-| `category` | `VARCHAR(50)` | No | — | — | `travel`, `hotel`, `food`, `transit` | `mentor_expenses.category` |
-| `payment_mode` | `VARCHAR(50)` | Yes | — | — | Reimbursement mode | `mentor_expenses.mode_of_payment` |
-| `amount` | `NUMERIC(10,2)`| No | — | — | Amount claimed | `mentor_expenses.amount` |
-| `bill_receipt_url` | `TEXT` | Yes | — | — | Receipt image URL (Nullable for legacy rows) | `mentor_expenses.link_to_bills` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (status IN ('pending','approved','reimbursed','rejected'))` | — | Claim status | `expense_payment_status` |
-| `remarks` | `TEXT` | Yes | — | — | Notes / rejection reason | `mentor_expenses.remarks` |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `created_date` / `updated_date` |
-
----
-
-### 6.4 `notifications_log` & 6.5 `graph_sync_outbox`
-
-#### `notifications_log`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Sequential ID | *New* |
-| `recipient_user_id`|`UUID` | No | — | `users(id) ON DELETE CASCADE` | Recipient user | *New* |
-| `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE CASCADE` | Linked appointment (for 12h/30m reminder tracking) | `12hr_reminder` / `30minutes_reminder` |
-| `channel` | `VARCHAR(20)` | No | `CHECK (channel IN ('email','whatsapp'))` | — | Notification channel | *New* |
-| `template_code` | `VARCHAR(100)` | No | — | — | Template key (`REMINDER_12H`, `SESSION_BOOKED`) | *New* |
-| `destination` | `VARCHAR(255)` | No | — | — | Email or phone | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'queued' CHECK (status IN ('queued','sent','failed','delivered'))` | — | Dispatch status | *New* |
-| `scheduled_for` | `TIMESTAMPTZ` | No | — | — | Scheduled UTC time | *New* |
-| `sent_at` | `TIMESTAMPTZ` | Yes | — | — | Actual UTC dispatch time | *New* |
-| `error_message` | `TEXT` | Yes | — | — | Gateway error details | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-#### `graph_sync_outbox`
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `BIGSERIAL` | No | `PRIMARY KEY` | — | Queue ID | *New* |
-| `event_type` | `VARCHAR(100)` | No | — | — | `USER_UPSERT`, `EXPERIENCE_SYNC`, `EDGE_CONNECT` | *New* |
-| `payload` | `JSONB` | No | — | — | Cypher ingestion payload | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (status IN ('pending','processed','failed'))` | — | Processing status | *New* |
-| `retry_count` | `INTEGER` | No | `DEFAULT 0` | — | Retry counter | *New* |
-| `last_error` | `TEXT` | Yes | — | — | Sync error message | *New* |
-| `processed_at` | `TIMESTAMPTZ` | Yes | — | — | UTC completion time | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
----
-
-## 7. End-to-End Visual Table Map (Entity Relationship Diagram)
+## 6. End-to-End Visual Table Map (Entity Relationship Diagram)
 
 ```mermaid
 erDiagram

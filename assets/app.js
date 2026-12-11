@@ -11,21 +11,87 @@
   let activeModuleFilter = 'all';
   let searchQuery = '';
   let showAuditCols = false;
-  let activeDiagramId = 'm1';
+  let activeDiagramId = 'core';
   let diagramZoom = 1;
 
   // All valid table IDs for FK cross-linking
   const tableIdSet = new Set();
   let totalColumnsCount = 0;
+  let coreTablesCount = 0;
+  let additionalTablesCount = 0;
   DATA.modules.forEach((m) => {
+    const isAdd = m.isAdditional || m.number === 5;
+    if (isAdd) additionalTablesCount += m.tables.length;
+    else coreTablesCount += m.tables.length;
     m.tables.forEach((t) => {
       tableIdSet.add(t.id);
       totalColumnsCount += t.columns.length;
     });
   });
 
-  // Focused Module ER Diagrams + Master ER Diagram
+  // Focused Module ER Diagrams + Core Blueprint + Full Master ER Diagram
   const DIAGRAMS = [
+    {
+      id: 'core',
+      label: 'Core Scope Blueprint (43 Tables)',
+      title: 'Core Phase-1 Platform Blueprint — Modules 1 to 4 Only (43 Tables)',
+      code: `erDiagram
+    users ||--o| user_details : "has_profile_details"
+    users ||--o| user_account_statuses : "current_status"
+    users ||--o{ user_roles : "assigned"
+    roles ||--o{ user_roles : "granted_to"
+    users ||--o{ user_preferences : "configures"
+    roles ||--o{ user_preferences : "scopes_persona"
+    institutes ||--o{ user_details : "affiliates"
+    institutes ||--o{ institute_preferences : "configures"
+    institutes ||--o{ master_programs : "offers"
+    institutes ||--o{ cohorts : "manages"
+    master_programs ||--o{ cohorts : "groups"
+    users ||--o| mentee_profiles : "mentee_identity"
+    master_programs ||--o{ mentee_profiles : "enrolls"
+    cohorts ||--o{ mentee_profiles : "contains"
+    users ||--o| mentor_profiles : "mentor_identity"
+    mentor_profiles ||--o| mentor_admin_details : "internal_vetting"
+    master_domains ||--o{ mentor_domains : "categorizes"
+    mentor_profiles ||--o{ mentor_domains : "specializes_in"
+    services ||--o{ mentor_services : "configures"
+    mentor_profiles ||--o{ mentor_services : "offers"
+    mentor_badges ||--o{ mentor_badges_assigned : "awarded_as"
+    mentor_profiles ||--o{ mentor_badges_assigned : "earns"
+    users ||--o{ work_experiences : "employed_at"
+    master_ic_igc_codes ||--o{ work_experiences : "classifies_industry"
+    users ||--o{ educations : "studied_at"
+    users ||--o{ career_transitions : "transitions"
+    master_domains ||--o{ career_transitions : "targets_domain"
+    users ||--o{ profile_other_details : "owns"
+    mentor_profiles ||--o{ mentor_availability_rules : "weekly_ist_slots"
+    services ||--o{ service_contexts : "specializes"
+    service_contexts ||--o{ service_context_scopes : "shared_across"
+    institutes ||--o{ service_context_scopes : "allowed_institute"
+    master_programs ||--o{ service_context_scopes : "optional_program"
+    cohorts ||--o{ service_context_scopes : "optional_cohort"
+    services ||--o{ appointments : "books"
+    service_contexts ||--o{ appointments : "contextualizes"
+    users ||--o{ appointments : "mentee_or_mentor"
+    appointments ||--o{ appointment_attendees : "group_roster"
+    appointments ||--o| chat_threads : "session_chat"
+    chat_threads ||--o{ chat_messages : "contains"
+    appointments ||--o{ appointment_files : "attaches"
+    service_contexts ||--o{ context_feedback_fields : "configures_fields"
+    master_feedback_fields ||--o{ context_feedback_fields : "canonical_slug"
+    master_programs ||--o{ context_feedback_fields : "program_specific_field"
+    appointments ||--o| evaluations : "evaluates"
+    evaluations ||--o{ evaluation_responses : "answers"
+    context_feedback_fields ||--o{ evaluation_responses : "answered_field"
+    evaluations ||--o| evaluation_red_flags : "iso_isolated_escalation"
+    appointments ||--o{ reflections : "candidate_feedback"
+    users ||--o{ payments : "pays"
+    appointments ||--o{ payments : "checkout_attempts"
+    appointments ||--o| mentor_payouts : "triggers_settlement"
+    mentor_profiles ||--o{ mentor_payouts : "receives_payout"
+    mentor_profiles ||--o{ mentor_expenses : "claims"
+    appointments ||--o{ notifications_log : "triggers_reminders"`
+    },
     {
       id: 'm1',
       label: 'M1: Identity & Multi-Tenancy',
@@ -70,7 +136,7 @@
     {
       id: 'm3',
       label: 'M3: Appointments, Chat & Rubrics',
-      title: 'Module 3 — Appointments (1:1 & Group), Dual-Mode Chat, Dynamic Multi-Institute Rubrics & Evaluations (16 Tables)',
+      title: 'Module 3 — Appointments (1:1 & Group), Dual-Mode Chat, Dynamic Multi-Institute Rubrics & Reflections (13 Tables)',
       code: `erDiagram
     services ||--o{ service_contexts : "specializes"
     service_contexts ||--o{ service_context_scopes : "shared_across_institutes"
@@ -94,15 +160,27 @@
     evaluations ||--o{ evaluation_responses : "dynamic_answers"
     context_feedback_fields ||--o{ evaluation_responses : "field_config"
     evaluations ||--o| evaluation_red_flags : "iso_isolated_escalation"
-    appointments ||--o{ reflections : "candidate_review"
-    users ||--o{ gd_feedbacks : "gd_rubric_scores"
-    mentor_profiles ||--o{ workshop_feedbacks : "qr_workshop_rating"
-    users ||--o{ resume_scores : "excel_resume_scores"`
+    appointments ||--o{ reflections : "candidate_review"`
     },
     {
       id: 'm4',
-      label: 'M4: Roadmaps, Resources & Transcripts',
-      title: 'Module 4 — SAF, Career Development Plans (CDP), Resources & AI Transcripts (10 Tables)',
+      label: 'M4: Finance, Notifications & Sync',
+      title: 'Module 4 — Candidate Payments, Mentor Payouts, Expenses, Notifications & Memgraph Outbox (5 Tables)',
+      code: `erDiagram
+    users ||--o{ payments : "checkout_attempts"
+    appointments ||--o{ payments : "paid_for"
+    appointments ||--o| mentor_payouts : "per_session_or_group"
+    mentor_profiles ||--o{ mentor_payouts : "beneficiary"
+    institutes ||--o{ mentor_payouts : "campus_day_rate"
+    mentor_profiles ||--o{ mentor_expenses : "travel_claims"
+    institutes ||--o{ mentor_expenses : "campus_visit"
+    users ||--o{ notifications_log : "receives"
+    appointments ||--o{ notifications_log : "idempotent_12h_30m_reminders"`
+    },
+    {
+      id: 'm5',
+      label: 'Additional: Backup & Phase-2 (27)',
+      title: 'Section 5 — Additional Tables: SAF/CDP, Legacy Resources, Transcripts, Offline Feedbacks, Quizzes & CMS (27 Tables)',
       code: `erDiagram
     users ||--o{ saf_forms : "self_assessment"
     users ||--o{ cdp_candidate_goals : "selects_goal"
@@ -116,13 +194,10 @@
     appointments ||--o{ candidate_one_to_one_resources : "session_recording"
     cohorts ||--o{ candidate_resources : "cohort_materials"
     appointments ||--o| session_transcripts : "speech_to_text"
-    appointments ||--o{ session_insights : "ai_jsonb_insights"`
-    },
-    {
-      id: 'm5',
-      label: 'M5: Question Bank & Quizzes',
-      title: 'Module 5 — Question Bank, Platform Quizzes, CMS & Lead Capture (14 Tables)',
-      code: `erDiagram
+    appointments ||--o{ session_insights : "ai_jsonb_insights"
+    users ||--o{ gd_feedbacks : "gd_rubric_scores"
+    mentor_profiles ||--o{ workshop_feedbacks : "qr_workshop_rating"
+    users ||--o{ resume_scores : "excel_resume_scores"
     questionbank_domains ||--o{ questionbank_questions : "domain"
     questionbank_categories ||--o{ questionbank_questions : "category"
     quiz_topics ||--o{ quiz_topic_institutes : "assigned_to"
@@ -132,28 +207,12 @@
     quiz_questions ||--o{ quiz_candidate_responses : "answered_in"
     quiz_answers ||--o{ quiz_candidate_responses : "selected_option"
     users ||--o{ quiz_candidate_responses : "submits"
-    users ||--o{ quiz_candidate_scores : "earns_score"
-    quiz_topics ||--o{ quiz_candidate_scores : "scored_on"`
-    },
-    {
-      id: 'm6',
-      label: 'M6: Finance, Notifications & Sync',
-      title: 'Module 6 — Candidate Payments, Mentor Payouts, Expenses, Notifications & Memgraph Outbox (5 Tables)',
-      code: `erDiagram
-    users ||--o{ payments : "checkout_attempts"
-    appointments ||--o{ payments : "paid_for"
-    appointments ||--o| mentor_payouts : "per_session_or_group"
-    mentor_profiles ||--o{ mentor_payouts : "beneficiary"
-    institutes ||--o{ mentor_payouts : "campus_day_rate"
-    mentor_profiles ||--o{ mentor_expenses : "travel_claims"
-    institutes ||--o{ mentor_expenses : "campus_visit"
-    users ||--o{ notifications_log : "receives"
-    appointments ||--o{ notifications_log : "idempotent_12h_30m_reminders"`
+    users ||--o{ quiz_candidate_scores : "earns_score"`
     },
     {
       id: 'master',
-      label: 'Full Master Blueprint (All Tables)',
-      title: 'Complete End-to-End Entity Relationship Blueprint (v4.0)',
+      label: 'Full 70-Table Blueprint',
+      title: 'Complete End-to-End Entity Relationship Blueprint Including Additional Tables (70 Tables)',
       code: DATA.masterMermaid
     }
   ];
@@ -205,20 +264,21 @@
   // Hero Stats
   document.getElementById('navTotalCount').textContent = DATA.totalTables;
   document.getElementById('heroStats').innerHTML = `
-    <div class="stat-box"><div class="stat-num">${DATA.modules.length}</div><div class="stat-lbl">Modules</div></div>
-    <div class="stat-box"><div class="stat-num">${DATA.totalTables}</div><div class="stat-lbl">Tables</div></div>
-    <div class="stat-box"><div class="stat-num">${totalColumnsCount}</div><div class="stat-lbl">Columns</div></div>
+    <div class="stat-box"><div class="stat-num">${coreTablesCount}</div><div class="stat-lbl">Core Scope</div></div>
+    <div class="stat-box"><div class="stat-num">${additionalTablesCount}</div><div class="stat-lbl">Additional / As-Is</div></div>
+    <div class="stat-box"><div class="stat-num">${DATA.totalTables}</div><div class="stat-lbl">Total Tables</div></div>
   `;
 
   // Render Sidebar Module Tree
-  function renderSidebarTree() {
-    const container = document.getElementById('sidebarModuleTree');
-    container.innerHTML = DATA.modules
-      .map(
-        (m) => `
+  function renderTreeGroup(mods) {
+    return mods
+      .map((m) => {
+        const isAdd = m.isAdditional || m.number === 5;
+        const prefix = isAdd ? 'Additional Tables' : `M${m.number}. ${m.title.split('(')[0].trim()}`;
+        return `
       <div class="mod-tree-item">
         <button class="mod-tree-btn" data-mod-toggle="${m.id}">
-          <span>M${m.number}. ${esc(m.title.split('(')[0].trim())}</span>
+          <span>${esc(prefix)}</span>
           <span class="nav-count">${m.tables.length}</span>
         </button>
         <div class="mod-tree-list ${m.number > 2 ? 'hidden' : ''}" id="tree-${m.id}">
@@ -230,18 +290,27 @@
             .join('')}
         </div>
       </div>
-    `
-      )
+    `;
+      })
       .join('');
+  }
 
-    container.querySelectorAll('[data-mod-toggle]').forEach((btn) => {
+  function renderSidebarTree() {
+    const coreMods = DATA.modules.filter((m) => !(m.isAdditional || m.number === 5));
+    const addMods = DATA.modules.filter((m) => m.isAdditional || m.number === 5);
+    const coreContainer = document.getElementById('sidebarModuleTree');
+    const addContainer = document.getElementById('sidebarAdditionalTree');
+    coreContainer.innerHTML = renderTreeGroup(coreMods);
+    if (addContainer) addContainer.innerHTML = renderTreeGroup(addMods);
+
+    document.querySelectorAll('[data-mod-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const list = document.getElementById('tree-' + btn.dataset.modToggle);
         list.classList.toggle('hidden');
       });
     });
 
-    container.querySelectorAll('[data-jump-table]').forEach((link) => {
+    document.querySelectorAll('[data-jump-table]').forEach((link) => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
         jumpToTable(link.dataset.jumpTable);
@@ -256,12 +325,12 @@
       1: 'M1 · Identity & RBAC',
       2: 'M2 · Profiles & Catalogs',
       3: 'M3 · Operations & Rubrics',
-      4: 'M4 · Roadmaps & Resources',
-      5: 'M5 · Quizzes & CMS',
-      6: 'M6 · Finance & Sync'
+      4: 'M4 · Finance & Sync',
+      5: 'Additional · Backup & Phase-2'
     };
     const wrap = document.getElementById('moduleFilterPills');
-    let html = `<button class="filter-pill ${activeModuleFilter === 'all' ? 'active' : ''}" data-mod-filter="all">All Modules (${DATA.totalTables})</button>`;
+    let html = `<button class="filter-pill ${activeModuleFilter === 'all' ? 'active' : ''}" data-mod-filter="all">All Tables (${DATA.totalTables})</button>`;
+    html += `<button class="filter-pill ${activeModuleFilter === 'core' ? 'active' : ''}" data-mod-filter="core">Core Scope Only (${coreTablesCount})</button>`;
     DATA.modules.forEach((m) => {
       const active = String(activeModuleFilter) === String(m.number) ? 'active' : '';
       html += `<button class="filter-pill ${active}" data-mod-filter="${m.number}">${shortLabels[m.number] || 'M' + m.number} (${m.tables.length})</button>`;
@@ -318,7 +387,9 @@
     let html = '';
 
     DATA.modules.forEach((mod) => {
-      if (activeModuleFilter !== 'all' && String(mod.number) !== String(activeModuleFilter)) {
+      const isAdd = mod.isAdditional || mod.number === 5;
+      if (activeModuleFilter === 'core' && isAdd) return;
+      if (activeModuleFilter !== 'all' && activeModuleFilter !== 'core' && String(mod.number) !== String(activeModuleFilter)) {
         return;
       }
 
@@ -326,12 +397,13 @@
       if (matchingTables.length === 0) return;
 
       visibleTables += matchingTables.length;
+      const badgeLabel = isAdd ? 'ADDITIONAL · BACKUP & AS-IS' : `CORE MODULE ${mod.number}`;
 
       html += `
         <div class="module-block" id="mod-block-${mod.number}">
           <div class="module-header">
             <div class="module-title-wrap">
-              <span class="module-num-badge">MODULE ${mod.number}</span>
+              <span class="module-num-badge">${badgeLabel}</span>
               <h2>${esc(mod.title)}</h2>
             </div>
             <span class="meta-pill">${matchingTables.length} tables</span>
@@ -353,6 +425,7 @@
                 <button class="anchor-btn" data-copy-anchor="${esc(tbl.id)}" title="Copy link to ${esc(tbl.name)}">#</button>
               </div>
               <div class="table-badges">
+                ${isAdd ? '<span class="meta-pill" style="border-color:rgba(245,158,11,0.45);color:#fbbf24;">Backup / As-Is</span>' : '<span class="meta-pill" style="border-color:rgba(16,185,129,0.4);color:#34d399;">Core Scope</span>'}
                 <span class="meta-pill">${esc(pkLabel)}</span>
                 <span class="meta-pill">${tbl.columns.length} columns</span>
               </div>
