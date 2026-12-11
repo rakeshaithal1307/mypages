@@ -1,8 +1,8 @@
-# Section 5: Additional Tables (Legacy Backup, Retention & Phase-2 "Migrate As-Is")
+# Section 6: Additional Tables (Legacy Backup, Retention & Phase-2 "Migrate As-Is")
 
 > Part of the **GoCrackIt (GCI) PostgreSQL Database Architecture (v4.0)**. Every table automatically includes UTC trigger-managed audit columns (`created_by`, `created_at`, `updated_by`, `updated_at`).
 
-## 5.1 `saf_forms`
+## 6.1 `saf_forms`
 
 **Why This Table Exists:** Preserves candidate Self-Assessment Forms (`sa_forms`) for Phase 2 introspection workflows.
 
@@ -28,7 +28,7 @@
 
 ---
 
-## 5.2.1 `cdp_master_goals`
+## 6.2.1 `cdp_master_goals`
 
 **Why This Table Exists:** Master catalog of high-level Career Development Plan (CDP) career goals (e.g., Management Consulting, Finance) with cover imagery.
 
@@ -45,7 +45,7 @@
 
 ---
 
-## 5.2.2 `cdp_categories`
+## 6.2.2 `cdp_categories`
 
 **Why This Table Exists:** Master catalog of skill/preparation categories within a Career Development Plan (e.g., Subject Knowledge, Industry & Company Knowledge).
 
@@ -62,7 +62,7 @@
 
 ---
 
-## 5.2.3 `cdp_candidate_goals`
+## 6.2.3 `cdp_candidate_goals`
 
 **Why This Table Exists:** Maps candidates to their selected target Career Development Plan master goals.
 
@@ -79,7 +79,7 @@
 
 ---
 
-## 5.2.4 `cdp_plans`
+## 6.2.4 `cdp_plans`
 
 **Why This Table Exists:** Stores 18,450+ personalized candidate Career Development Plan action items, target completion dates, prep resources, and status progress (migrated from cd_plans).
 
@@ -102,7 +102,7 @@
 
 ---
 
-## 5.2.5 `cdp_sample_plans`
+## 6.2.5 `cdp_sample_plans`
 
 **Why This Table Exists:** Reusable master template action items organized by CDP goal and category (migrated from cd_sample_plans) used to seed new candidate roadmaps.
 
@@ -124,7 +124,7 @@
 
 ---
 
-## 5.3.1 `candidate_one_to_one_resources`
+## 6.3.1 `candidate_one_to_one_resources`
 
 **Why This Table Exists:** Retains historical personal Google Drive links (`resource_link`, `drive_file_id`), AI/written summaries (`summary_link`), session descriptions, and recording durations (`duration_in_minutes`, `sequence`) per candidate/appointment/cohort.
 
@@ -148,7 +148,7 @@
 
 ---
 
-## 5.3.2 `candidate_resources`
+## 6.3.2 `candidate_resources`
 
 **Why This Table Exists:** Retains cohort-level preparation materials (`cohort_id`, `title`, `resource_description`, `resource_url`, `embed_html`, `sequence`).
 
@@ -169,7 +169,7 @@
 
 ---
 
-## 5.4.1 `session_transcripts`
+## 6.4.1 `session_transcripts`
 
 **Why This Table Exists:** Retains meeting recordings and 278 MB of speech-to-text transcripts (`session_transcripts`: `appointment_id`, `raw_transcript`, `audio_recording_url`, `duration_seconds`, `speech_engine`, `status`) along with structured AI-extracted quotes, keywords, Q&As, and case studies (`session_insights`: `appointment_id`, `insight_type`, `content_payload` `JSONB`, `status`).
 
@@ -189,7 +189,7 @@
 
 ---
 
-## 5.4.2 `session_insights`
+## 6.4.2 `session_insights`
 
 **Why This Table Exists:** Retains meeting recordings and 278 MB of speech-to-text transcripts (`session_transcripts`: `appointment_id`, `raw_transcript`, `audio_recording_url`, `duration_seconds`, `speech_engine`, `status`) along with structured AI-extracted quotes, keywords, Q&As, and case studies (`session_insights`: `appointment_id`, `insight_type`, `content_payload` `JSONB`, `status`).
 
@@ -207,7 +207,7 @@
 
 ---
 
-## 5.5.1 `gd_feedbacks`
+## 6.5.1 `gd_feedbacks`
 
 **Why This Table Exists:** Retains structured 1–5 offline Group Discussion rubric scores (`content_quality`, `communication`, `leadership`, `build_on_others_points`, `consistency_of_participation`, `gd_topic`, `remarks`).
 
@@ -233,7 +233,7 @@
 
 ---
 
-## 5.5.2 `workshop_feedbacks`
+## 6.5.2 `workshop_feedbacks`
 
 **Why This Table Exists:** Retains QR-code feedback for open/B2C workshops (`session_code`) that don't have an `appointment_id` or `institute_id`.
 
@@ -259,7 +259,7 @@
 
 ---
 
-## 5.5.3 `resume_scores`
+## 6.5.3 `resume_scores`
 
 **Why This Table Exists:** Retains Excel-uploaded quantitative resume & profile ratings (`resume_strength`, `profile_strength`, `communication_skill`, `resume_fitment_to_major`, `mentor_comments`).
 
@@ -285,7 +285,7 @@
 
 ---
 
-## 5.8 `questionbank_domains`
+## 6.8 `questionbank_domains`
 
 **Why This Table Exists:** Domain taxonomy (e.g., Marketing, Finance) organizing static interview preparation Question Bank pages.
 
@@ -301,7 +301,7 @@
 
 ---
 
-## 5.9 `questionbank_categories`
+## 6.9 `questionbank_categories`
 
 **Why This Table Exists:** Question classification catalog (e.g., Key companies trends, Key industry and domain trends) for the interview Question Bank.
 
@@ -317,7 +317,7 @@
 
 ---
 
-## 5.10 `questionbank_questions`
+## 6.10 `questionbank_questions`
 
 **Why This Table Exists:** Curated interview preparation questions populated via Excel dumps, complete with model answers and 3-tier grading rubrics (average, strong, exceptional).
 
@@ -339,7 +339,7 @@
 
 ---
 
-## 5.11.1 `quiz_topics`
+## 6.11.1 `quiz_topics`
 
 **Why This Table Exists:** Platform quiz topic catalog (e.g., Product Management, Consulting) preserving integer IDs from GoCrackIt's native quiz module (excluding the 35 GoWin q_* tables).
 
@@ -357,7 +357,7 @@
 
 ---
 
-## 5.11.2 `quiz_topic_institutes`
+## 6.11.2 `quiz_topic_institutes`
 
 **Why This Table Exists:** Access control junction mapping which B2B student cohorts have unlocked specific quiz topics.
 
@@ -374,7 +374,7 @@
 
 ---
 
-## 5.13.1 `quiz_questions`
+## 6.13.1 `quiz_questions`
 
 **Why This Table Exists:** Individual multiple-choice and true/false questions, optional images, and post-answer explanations within a quiz topic.
 
@@ -394,7 +394,7 @@
 
 ---
 
-## 5.13.2 `quiz_answers`
+## 6.13.2 `quiz_answers`
 
 **Why This Table Exists:** Selectable answer options for each quiz question, flagging the correct choice and whether the option renders an image.
 
@@ -413,7 +413,7 @@
 
 ---
 
-## 5.15.1 `quiz_candidate_responses`
+## 6.15.1 `quiz_candidate_responses`
 
 **Why This Table Exists:** Granular per-question log of answers submitted by candidates during quiz attempts and points earned.
 
@@ -433,7 +433,7 @@
 
 ---
 
-## 5.15.2 `quiz_candidate_scores`
+## 6.15.2 `quiz_candidate_scores`
 
 **Why This Table Exists:** Aggregated final score ledger per candidate, quiz topic, and cohort.
 
@@ -451,7 +451,7 @@
 
 ---
 
-## 5.17.1 `case_studies`
+## 6.17.1 `case_studies`
 
 **Why This Table Exists:** Stores static Case Study page entries (`case_study_name`, `description`, `link_to_case_study`, `image_url`, `status`).
 
@@ -470,7 +470,7 @@
 
 ---
 
-## 5.17.2 `gocrackit_announcements`
+## 6.17.2 `gocrackit_announcements`
 
 **Why This Table Exists:** Stores portal/homepage banners (`page_type`, `page_title`, `image_url`, `content`, `button_text`, `button_url`, `is_hidden`, `sequence`, `status`).
 
@@ -493,7 +493,7 @@
 
 ---
 
-## 5.17.3 `terms_and_conditions`
+## 6.17.3 `terms_and_conditions`
 
 **Why This Table Exists:** Stores versioned HTML/Markdown legal terms (`version`, `content_html`, `effective_from`, `status`).
 
@@ -511,7 +511,7 @@
 
 ---
 
-## 5.20.1 `contacts`
+## 6.20.1 `contacts`
 
 **Why This Table Exists:** Legacy website "Contact Us" form submissions (`name`, `email`, `mobile`, `message`, `agree_information`, `agree_announcement`, `status`).
 
@@ -532,7 +532,7 @@
 
 ---
 
-## 5.20.2 `hubspot_registrations`
+## 6.20.2 `hubspot_registrations`
 
 **Why This Table Exists:** Historical HubSpot CRM lead capture log (`name`, `email`, `mobile`, `service_name`, `status`).
 

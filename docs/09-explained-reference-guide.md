@@ -226,17 +226,9 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 
 ---
 
-## Module 3: Operations, Group Webinars, Chat, Dynamic Rubrics & Reflections
+## Module 3: Operations, Group Webinars, Chat & Reflections
 
-### 3.1 `service_contexts`
-* **Why it exists:** Defines selectable interview/mentorship rubric specializations per service (e.g., `Product Management`, `Management Consulting`, `Resume Based`, `Human Resources`—with legacy `HR` merged into `Human Resources`, and `Internship Mentoring - 1st/2nd/3rd session`). Supports both global platform contexts (`is_global = true`) and custom contexts restricted to specific institutes/programs via `service_context_scopes`.
-* **Columns:** `id`, `service_id` (`SMALLINT` FK to `services`), `context_code` (unique slug), `context_name` (display title), `description`, `is_global` (`true` = all B2C & B2B; `false` = scoped), `enable_red_flag` (toggles Red Flag section on the evaluation form), `sequence`, `status` (`active`, `draft`, `inactive`, `archived`).
-
-### 3.2 `service_context_scopes`
-* **Why it exists:** Allows a custom non-global context (`is_global = false`) to be shared across **multiple specific institutes**, or narrowed down to a specific academic **program** (`EPGP`, `PGP`, `HRM`) or yearly **cohort** without duplicating the context.
-* **Columns:** `id`, `context_id` (FK to `service_contexts`), `institute_id` (FK to `institutes`), `program_id` (nullable FK to `master_programs`), `cohort_id` (nullable FK to `cohorts`), `status` (`active`, `inactive`).
-
-### 3.3 `appointments`
+### 3.1 `appointments`
 * **Why it exists:** Core operational ledger for **both** 1:1 sessions (`wp_ea_appointments`) and group masterclasses/webinars (`one_to_many_sessions`), with Google Meet and Google Calendar sync support (`room_or_venue` removed per review).
 * **Columns:**
   * `id`: Unique `UUID` primary key.
@@ -262,104 +254,116 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `payment_status`: `unpaid`, `paid`, `waived`, or `institutional_invoice`.
   * `is_feedback_suppressed`: Ops switch to withhold evaluation visibility (`admin_closed_feedback`).
 
-### 3.4 `appointment_attendees`
+### 3.2 `appointment_attendees`
 * **Why it exists:** Tracks student registrations and attendance for group webinars and cohort masterclasses (`UNIQUE (appointment_id, mentee_user_id)`).
 * **Columns:** `id`, `appointment_id` (FK), `mentee_user_id` (FK), `attendance_status` (`registered`, `attended`, `absent`, `cancelled`). `created_at` tracks registration time.
 
-### 3.5 `chat_threads` & 3.6 `chat_messages`
+### 3.3 `chat_threads` & 3.4 `chat_messages`
 * **Why they exist:** Dual-mode messaging engine supporting both operational session chats (`thread_type = 'appointment'`) and Freemium Mentor Direct Messages (`thread_type = 'direct_dm'`).
 * **Columns (`chat_threads`):** `id`, `thread_type`, `appointment_id` (nullable FK), `mentee_user_id` (nullable FK for group Q&A), `mentor_user_id` (FK), `is_paid`, `free_responses_left` (Freemium 1-free-reply gate), `status` (`open`, `locked`, `archived`).
 * **Columns (`chat_messages`):** `id`, `thread_id` (FK), `sender_user_id` (FK), `message_text`, `attachment_url`, `is_read`, `read_at` (UTC), `status` (`active`, `deleted`).
 
-### 3.7 `appointment_files`
+### 3.5 `appointment_files`
 * **Why it exists:** Versioned document vault for candidate resumes, job descriptions, and mentor-revised resume uploads (`appointment_files` + `appointment_files_revised`).
 * **Columns:** `id`, `appointment_id` (FK), `file_type` (`initial_resume`, `revised_resume`, `jd`, `case_file`), `original_filename`, `s3_key`, `version_number`, `mentor_approved` (sign-off flag), `uploaded_by` (nullable FK for legacy 2018 rows), `status`.
 
-### 3.8 `master_feedback_fields` & 3.9 `context_feedback_fields`
-* **Why they exist:** Replaces legacy `$`/`*`-delimited `feedback_fields` strings, `feedback_categories`, and hardcoded `ALTER TABLE feedbacks` columns with a 100% database-driven form builder. Ops can create brand-new contexts, add institute- or program-specific (`master_programs`) custom questions, configure 1–4 radio weights or dropdowns, and hide specific fields from students purely via database rows—zero code changes required.
-* **Columns (`master_feedback_fields`):** `id`, `field_code` (clean typo-fixed canonical slug like `domain_or_industry_knowledge`, `business_acumen_and_strategic_thinking`, `suggestions`, `project_usefulness`), `legacy_field_name` (exact old MySQL `feedbacks` column name like `domin_or_industry_knowledge` for lossless ETL), `default_label`, `competency_group` (`Problem Solving`, `Communication`, `Domain Expertise`, `SIEP`, `Summary`), `default_button_type`, `status`.
-* **Columns (`context_feedback_fields`):** `id`, `context_id` (FK), `field_id` (FK), `institute_id` / `program_id` / `cohort_id` (nullable FKs allowing institute-, program-, or batch-specific extra/overridden questions inside any context), `label` (context-specific prompt), `explanation` (mentor evaluation tooltip), `button_type` (`option_button`, `dropdown`, `textarea`, `checkbox`), `options_config` (`JSONB` weights/choices, e.g., `Needs Improvement -> 1 .. Excellent -> 4` or `Yes / No`), `is_required`, `is_visible_to_student` (`false` hides stakeholder-private fields like `feedback_to_company` or SIEP-3 `comments`), `is_visible_to_institute`, `sequence`, `status`.
-
-### 3.10 `evaluations`, 3.11 `evaluation_responses` & 3.12 `evaluation_red_flags`
-* **Why they exist:** Unpivots the 59-column `feedbacks` table into a clean submission header (`evaluations`) + typed dynamic field responses (`evaluation_responses`), while keeping disciplinary red-flag escalations physically segregated in `evaluation_red_flags` per ISO/IEC 27001 Defense-in-Depth so student APIs can never accidentally leak private warnings.
-* **Columns (`evaluations`):** `id`, `appointment_id` (unique FK), `context_id` (FK to `service_contexts`), `mentor_id` (FK), `overall_score` (auto-computed average of numeric `option_button` responses `1.00–4.00`), `status` (`draft`, `submitted`, `reviewed`), `submitted_at` (UTC).
-* **Columns (`evaluation_responses`):** `id`, `evaluation_id` (FK), `context_field_id` (FK to `context_feedback_fields`), `field_id` (FK to `master_feedback_fields` for fast competency analytics), `selected_option` (`Excellent`, `Good`, `Average`, `Needs Improvement`, `Yes`, `No`, `Not Tested`), `numeric_score` (`1..4`), `text_value` (`action_point`, `overall_fit`, `suggestions`, `feedback_to_company`), `boolean_value`, `status`.
-* **Columns (`evaluation_red_flags`):** `id`, `evaluation_id` (unique FK), `appointment_id` (unique FK), `is_red_flag`, `private_notes` (`Red Flag Comments`), `escalated_to_institute` (Director escalation switch), `resolution_notes` (internal Ops triage notes), `status` (`open`, `under_review`, `resolved`).
-
-### 3.13 `reflections`
+### 3.6 `reflections`
 * **Why it exists:** Captures candidate ratings and takeaways on 1:1 and group sessions (merging `reflection` + `reflection_all` + `one_to_many_feedbacks`, keyed by `UNIQUE (appointment_id, mentee_user_id)`).
 * **Columns:** `id`, `appointment_id` (FK), `mentee_user_id` (FK), `helpfulness_score` (1–5), `mentor_rating` (1–5), `mentee_action_items`, `learnings`, `what_could_improve`, `is_testimonial_allowed`, `status`.
 
 ---
 
-## Module 4: Financial Operations, Notifications & Graph Sync
+## Module 4: Dynamic Multi-Institute Rubrics & Evaluations
 
-### 4.1 `payments`
+### 4.1 `service_contexts`
+* **Why it exists:** Defines selectable interview/mentorship rubric specializations per service (e.g., `Product Management`, `Management Consulting`, `Resume Based`, `Human Resources`—with legacy `HR` merged into `Human Resources`, and `Internship Mentoring - 1st/2nd/3rd session`). Supports both global platform contexts (`is_global = true`) and custom contexts restricted to specific institutes/programs via `service_context_scopes`.
+* **Columns:** `id`, `service_id` (`SMALLINT` FK to `services`), `context_code` (unique slug), `context_name` (display title), `description`, `is_global` (`true` = all B2C & B2B; `false` = scoped), `enable_red_flag` (toggles Red Flag section on the evaluation form), `sequence`, `status` (`active`, `draft`, `inactive`, `archived`).
+
+### 4.2 `service_context_scopes`
+* **Why it exists:** Allows a custom non-global context (`is_global = false`) to be shared across **multiple specific institutes**, or narrowed down to a specific academic **program** (`EPGP`, `PGP`, `HRM`) or yearly **cohort** without duplicating the context.
+* **Columns:** `id`, `context_id` (FK to `service_contexts`), `institute_id` (FK to `institutes`), `program_id` (nullable FK to `master_programs`), `cohort_id` (nullable FK to `cohorts`), `status` (`active`, `inactive`).
+
+### 4.3 `master_feedback_fields` & 4.4 `context_feedback_fields`
+* **Why they exist:** Replaces legacy `$`/`*`-delimited `feedback_fields` strings, `feedback_categories`, and hardcoded `ALTER TABLE feedbacks` columns with a 100% database-driven form builder. Ops can create brand-new contexts, add institute- or program-specific (`master_programs`) custom questions, configure 1–4 radio weights or dropdowns, and hide specific fields from students purely via database rows—zero code changes required.
+* **Columns (`master_feedback_fields`):** `id`, `field_code` (clean typo-fixed canonical slug like `domain_or_industry_knowledge`, `business_acumen_and_strategic_thinking`, `suggestions`, `project_usefulness`), `legacy_field_name` (exact old MySQL `feedbacks` column name like `domin_or_industry_knowledge` for lossless ETL), `default_label`, `competency_group` (`Problem Solving`, `Communication`, `Domain Expertise`, `SIEP`, `Summary`), `default_button_type`, `status`.
+* **Columns (`context_feedback_fields`):** `id`, `context_id` (FK), `field_id` (FK), `institute_id` / `program_id` / `cohort_id` (nullable FKs allowing institute-, program-, or batch-specific extra/overridden questions inside any context), `label` (context-specific prompt), `explanation` (mentor evaluation tooltip), `button_type` (`option_button`, `dropdown`, `textarea`, `checkbox`), `options_config` (`JSONB` weights/choices, e.g., `Needs Improvement -> 1 .. Excellent -> 4` or `Yes / No`), `is_required`, `is_visible_to_student` (`false` hides stakeholder-private fields like `feedback_to_company` or SIEP-3 `comments`), `is_visible_to_institute`, `sequence`, `status`.
+
+### 4.5 `evaluations`, 4.6 `evaluation_responses` & 4.7 `evaluation_red_flags`
+* **Why they exist:** Unpivots the 59-column `feedbacks` table into a clean submission header (`evaluations`) + typed dynamic field responses (`evaluation_responses`), while keeping disciplinary red-flag escalations physically segregated in `evaluation_red_flags` per ISO/IEC 27001 Defense-in-Depth so student APIs can never accidentally leak private warnings.
+* **Columns (`evaluations`):** `id`, `appointment_id` (unique FK), `context_id` (FK to `service_contexts`), `mentor_id` (FK), `overall_score` (auto-computed average of numeric `option_button` responses `1.00–4.00`), `status` (`draft`, `submitted`, `reviewed`), `submitted_at` (UTC).
+* **Columns (`evaluation_responses`):** `id`, `evaluation_id` (FK), `context_field_id` (FK to `context_feedback_fields`), `field_id` (FK to `master_feedback_fields` for fast competency analytics), `selected_option` (`Excellent`, `Good`, `Average`, `Needs Improvement`, `Yes`, `No`, `Not Tested`), `numeric_score` (`1..4`), `text_value` (`action_point`, `overall_fit`, `suggestions`, `feedback_to_company`), `boolean_value`, `status`.
+* **Columns (`evaluation_red_flags`):** `id`, `evaluation_id` (unique FK), `appointment_id` (unique FK), `is_red_flag`, `private_notes` (`Red Flag Comments`), `escalated_to_institute` (Director escalation switch), `resolution_notes` (internal Ops triage notes), `status` (`open`, `under_review`, `resolved`).
+
+---
+
+## Module 5: Financial Operations, Notifications & Graph Sync
+
+### 5.1 `payments`
 * **Why it exists:** Dedicated candidate checkout ledger (`appointment_payment`) supporting multiple payment attempts/retries per booking, Razorpay/Cashfree/Instamojo references, GST/discount breakdowns, and partial refunds.
 * **Columns:** `id`, `user_id` (paying candidate), `appointment_id` (nullable FK), `payment_gateway`, `gateway_order_id`, `gateway_transaction_id`, `gross_amount`, `discount_amount`, `tax_amount`, `amount_paid`, `currency`, `status`, `gateway_payload` (`JSONB`).
 
-### 4.2 `mentor_payouts`
+### 5.2 `mentor_payouts`
 * **Why it exists:** Unified mentor honorarium ledger supporting 1:1 session payouts (`mentor_payment`), group workshop payouts (`one_to_many_sessions`), and flat B2B campus day-rates (`mentor_per_day_sessions`, e.g., ₹8,000 flat fee for 13 sessions).
 * **Columns:** `id`, `payout_type` (`per_appointment`, `campus_day_rate`, `group_session`), `appointment_id` (nullable with partial unique index), `mentor_id` (FK), `institute_id` (FK for campus drives), `session_date`, `sessions_count`, `amount_promised`, `amount_paid`, `payment_status`, `settlement_date`, `remarks`.
 
-### 4.3 `mentor_expenses`
+### 5.3 `mentor_expenses`
 * **Why it exists:** Tracks mentor travel, hotel, and food reimbursement claims from campus visits.
 * **Columns:** `id`, `mentor_id` (FK), `institute_id` (FK resolved via `cohort_code`), `expense_date`, `category`, `payment_mode`, `amount`, `bill_receipt_url` (nullable for legacy rows), `status`, `remarks`.
 
-### 4.4 `notifications_log`
+### 5.4 `notifications_log`
 * **Why it exists:** Tracks automated Email and WhatsApp deliveries and links directly to `appointment_id` so 12-hour and 30-minute session reminders are idempotent and never sent twice.
 * **Columns:** `id`, `recipient_user_id` (FK), `appointment_id` (nullable FK), `channel` (`email`, `whatsapp`), `template_code` (`REMINDER_12H`, `SESSION_BOOKED`), `destination`, `status` (`queued`, `sent`, `failed`, `delivered`), `scheduled_for`, `sent_at`, `error_message`.
 
-### 4.5 `graph_sync_outbox`
+### 5.5 `graph_sync_outbox`
 * **Why it exists:** Implements the transactional outbox pattern so profile, work experience, and career transition updates in PostgreSQL are reliably synchronized into Memgraph without dual-write inconsistencies.
 * **Columns:** `id`, `event_type`, `payload` (`JSONB`), `status` (`pending`, `processed`, `failed`), `retry_count`, `last_error`, `processed_at`.
 
 ---
 
-## Section 5: Additional Tables (Legacy Backup, Retention & Phase-2 "Migrate As-Is")
+## Section 6: Additional Tables (Legacy Backup, Retention & Phase-2 "Migrate As-Is")
 
 > [!IMPORTANT]
 > These 27 tables are migrated primarily for historical backup, static CMS retention, or Phase-2 features ("migrate as-is" with standardized UTC audit columns), kept separate at the end so the core 43-table Phase-1 architecture stays uncluttered.
 
-### 5.1 `saf_forms` (Phase 2 — Migrate As-Is)
+### 6.1 `saf_forms` (Phase 2 — Migrate As-Is)
 * **Why it exists:** Preserves candidate Self-Assessment Forms (`sa_forms`) for Phase 2 introspection workflows.
 * **Columns:** `id`, `mentee_user_id` (FK), `career_interests`, `likes_in_career`, `strengths`, `weaknesses`, `skills`, `accomplishments`, `personal_brand`, `start_doing`, `continue_doing`, `stop_doing`, `status`.
 
-### 5.2 `cdp_master_goals`, `cdp_categories`, `cdp_candidate_goals`, `cdp_plans` & `cdp_sample_plans`
+### 6.2 `cdp_master_goals`, `cdp_categories`, `cdp_candidate_goals`, `cdp_plans` & `cdp_sample_plans`
 * **Why they exist:** Full relational migration of the Career Development Plan (CDP) module (18,450+ candidate action plans):
   * `cdp_master_goals`: Master goal catalog (`id`, `goal_name`, `image_url`, `status`).
   * `cdp_categories`: Development categories (`id`, `category_name`, `info`, `status`).
   * `cdp_candidate_goals`: Links a candidate (`mentee_user_id`) to chosen `goal_id` (`status`).
   * `cdp_plans` & `cdp_sample_plans`: Action items (`mentee_user_id` for personal plans, `NULL` for sample templates; `goal_id`, `category_id`, `action_item`, `resources`, `start_date`, `target_end_date`, `status`, `remarks`).
 
-### 5.3 `candidate_one_to_one_resources` & `candidate_resources`
+### 6.3 `candidate_one_to_one_resources` & `candidate_resources`
 * **Why they exist:**
   * `candidate_one_to_one_resources`: Retains historical personal Google Drive links (`resource_link`, `drive_file_id`), AI/written summaries (`summary_link`), session descriptions, and recording durations (`duration_in_minutes`, `sequence`) per candidate/appointment/cohort.
   * `candidate_resources`: Retains cohort-level preparation materials (`cohort_id`, `title`, `resource_description`, `resource_url`, `embed_html`, `sequence`).
 
-### 5.4 `session_transcripts` & `session_insights`
+### 6.4 `session_transcripts` & `session_insights`
 * **Why they exist:** Retains meeting recordings and 278 MB of speech-to-text transcripts (`session_transcripts`: `appointment_id`, `raw_transcript`, `audio_recording_url`, `duration_seconds`, `speech_engine`, `status`) along with structured AI-extracted quotes, keywords, Q&As, and case studies (`session_insights`: `appointment_id`, `insight_type`, `content_payload` `JSONB`, `status`).
 
-### 5.5 `gd_feedbacks`, 5.6 `workshop_feedbacks` & 5.7 `resume_scores`
+### 6.5 `gd_feedbacks`, 6.6 `workshop_feedbacks` & 6.7 `resume_scores`
 * **Why they exist:**
   * `gd_feedbacks`: Retains structured 1–5 offline Group Discussion rubric scores (`content_quality`, `communication`, `leadership`, `build_on_others_points`, `consistency_of_participation`, `gd_topic`, `remarks`).
   * `workshop_feedbacks`: Retains QR-code feedback for open/B2C workshops (`session_code`) that don't have an `appointment_id` or `institute_id`.
   * `resume_scores`: Retains Excel-uploaded quantitative resume & profile ratings (`resume_strength`, `profile_strength`, `communication_skill`, `resume_fitment_to_major`, `mentor_comments`).
 
-### 5.8–5.10 Question Bank (`questionbank_domains`, `questionbank_categories`, `questionbank_questions`)
+### 6.8–6.10 Question Bank (`questionbank_domains`, `questionbank_categories`, `questionbank_questions`)
 * **Why they exist:** Powers static interview preparation pages populated via Excel dumps:
   * `questionbank_domains`: Domains (`Marketing`, `Finance`).
   * `questionbank_categories`: Categories (`Key companies trends`, `Key industry and domain trends`).
   * `questionbank_questions`: Questions, model `answer`, and 3-tier grading rubrics (`average_rubric`, `strong_rubric`, `exceptional_rubric`).
 
-### 5.11–5.16 Quizzes (`quiz_topics`, `quiz_topic_institutes`, `quiz_questions`, `quiz_answers`, `quiz_candidate_responses`, `quiz_candidate_scores`)
+### 6.11–6.16 Quizzes (`quiz_topics`, `quiz_topic_institutes`, `quiz_questions`, `quiz_answers`, `quiz_candidate_responses`, `quiz_candidate_scores`)
 * **Why they exist:** Migrates the 6 GoCrackIt platform `quiz_*` tables as-is (while excluding all 35 separate GoWin Quiz App `q_*` tables):
   * `quiz_topics`: Topic catalog (`id` `INTEGER`, `topic_name`, `image_url`, `sequence`, `status`).
   * `quiz_topic_institutes`: Maps which `cohorts` have access to each `quiz_topic_id`.
   * `quiz_questions` & `quiz_answers`: Quiz questions (`question`, `question_image`, `explanation`, `sequence`) and answer choices (`option_text`, `is_correct`, `is_image`).
   * `quiz_candidate_responses` & `quiz_candidate_scores`: Individual submitted answers (`points_earned`, `candidate_answer`) and final calculated quiz totals (`total_score`) per candidate and cohort.
 
-### 5.17–5.21 Static CMS Pages & Legacy Lead Capture
+### 6.17–6.21 Static CMS Pages & Legacy Lead Capture
 * **`case_studies`**: Stores static Case Study page entries (`case_study_name`, `description`, `link_to_case_study`, `image_url`, `status`).
 * **`gocrackit_announcements`**: Stores portal/homepage banners (`page_type`, `page_title`, `image_url`, `content`, `button_text`, `button_url`, `is_hidden`, `sequence`, `status`).
 * **`terms_and_conditions`**: Stores versioned HTML/Markdown legal terms (`version`, `content_html`, `effective_from`, `status`).

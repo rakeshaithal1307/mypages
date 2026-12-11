@@ -20,7 +20,7 @@
   let coreTablesCount = 0;
   let additionalTablesCount = 0;
   DATA.modules.forEach((m) => {
-    const isAdd = m.isAdditional || m.number === 5;
+    const isAdd = m.isAdditional || m.number === 6;
     if (isAdd) additionalTablesCount += m.tables.length;
     else coreTablesCount += m.tables.length;
     m.tables.forEach((t) => {
@@ -135,14 +135,9 @@
     },
     {
       id: 'm3',
-      label: 'M3: Appointments, Chat & Rubrics',
-      title: 'Module 3 — Appointments (1:1 & Group), Dual-Mode Chat, Dynamic Multi-Institute Rubrics & Reflections (13 Tables)',
+      label: 'M3: Appointments, Chat & Reflections',
+      title: 'Module 3 — Appointments (1:1 & Group), Dual-Mode Chat, Files & Reflections (6 Tables)',
       code: `erDiagram
-    services ||--o{ service_contexts : "specializes"
-    service_contexts ||--o{ service_context_scopes : "shared_across_institutes"
-    institutes ||--o{ service_context_scopes : "allowed_institute"
-    master_programs ||--o{ service_context_scopes : "optional_program"
-    cohorts ||--o{ service_context_scopes : "optional_cohort"
     services ||--o{ appointments : "books (SMALLINT)"
     service_contexts ||--o{ appointments : "contextualizes"
     users ||--o{ appointments : "mentee_or_mentor"
@@ -152,20 +147,34 @@
     users ||--o{ chat_threads : "freemium_direct_dm"
     chat_threads ||--o{ chat_messages : "messages"
     appointments ||--o{ appointment_files : "resume_versions"
-    service_contexts ||--o{ context_feedback_fields : "dynamic_form_fields"
-    master_feedback_fields ||--o{ context_feedback_fields : "canonical_slug"
-    master_programs ||--o{ context_feedback_fields : "program_specific_question"
-    appointments ||--o| evaluations : "evaluates"
-    service_contexts ||--o{ evaluations : "evaluated_under"
-    evaluations ||--o{ evaluation_responses : "dynamic_answers"
-    context_feedback_fields ||--o{ evaluation_responses : "field_config"
-    evaluations ||--o| evaluation_red_flags : "iso_isolated_escalation"
     appointments ||--o{ reflections : "candidate_review"`
     },
     {
       id: 'm4',
-      label: 'M4: Finance, Notifications & Sync',
-      title: 'Module 4 — Candidate Payments, Mentor Payouts, Expenses, Notifications & Memgraph Outbox (5 Tables)',
+      label: 'M4: Dynamic Rubrics & Evaluations',
+      title: 'Module 4 — Dynamic Multi-Institute & Program-Scoped Rubrics & Evaluations (7 Tables)',
+      code: `erDiagram
+    services ||--o{ service_contexts : "specializes"
+    service_contexts ||--o{ service_context_scopes : "shared_across_institutes"
+    institutes ||--o{ service_context_scopes : "allowed_institute"
+    master_programs ||--o{ service_context_scopes : "optional_program"
+    cohorts ||--o{ service_context_scopes : "optional_cohort"
+    service_contexts ||--o{ context_feedback_fields : "dynamic_form_fields"
+    master_feedback_fields ||--o{ context_feedback_fields : "canonical_slug"
+    institutes ||--o{ context_feedback_fields : "institute_override"
+    master_programs ||--o{ context_feedback_fields : "program_override"
+    cohorts ||--o{ context_feedback_fields : "cohort_override"
+    appointments ||--o| evaluations : "evaluates"
+    service_contexts ||--o{ evaluations : "evaluated_under"
+    evaluations ||--o{ evaluation_responses : "dynamic_answers"
+    context_feedback_fields ||--o{ evaluation_responses : "field_config"
+    master_feedback_fields ||--o{ evaluation_responses : "competency_analytics"
+    evaluations ||--o| evaluation_red_flags : "iso_isolated_escalation"`
+    },
+    {
+      id: 'm5',
+      label: 'M5: Finance, Notifications & Sync',
+      title: 'Module 5 — Candidate Payments, Mentor Payouts, Expenses, Notifications & Memgraph Outbox (5 Tables)',
       code: `erDiagram
     users ||--o{ payments : "checkout_attempts"
     appointments ||--o{ payments : "paid_for"
@@ -178,9 +187,9 @@
     appointments ||--o{ notifications_log : "idempotent_12h_30m_reminders"`
     },
     {
-      id: 'm5',
+      id: 'm6',
       label: 'Additional: Backup & Phase-2 (27)',
-      title: 'Section 5 — Additional Tables: SAF/CDP, Legacy Resources, Transcripts, Offline Feedbacks, Quizzes & CMS (27 Tables)',
+      title: 'Section 6 — Additional Tables: SAF/CDP, Legacy Resources, Transcripts, Offline Feedbacks, Quizzes & CMS (27 Tables)',
       code: `erDiagram
     users ||--o{ saf_forms : "self_assessment"
     users ||--o{ cdp_candidate_goals : "selects_goal"
@@ -273,7 +282,7 @@
   function renderTreeGroup(mods) {
     return mods
       .map((m) => {
-        const isAdd = m.isAdditional || m.number === 5;
+        const isAdd = m.isAdditional || m.number === 6;
         const prefix = isAdd ? 'Additional Tables' : `M${m.number}. ${m.title.split('(')[0].trim()}`;
         return `
       <div class="mod-tree-item">
@@ -296,8 +305,8 @@
   }
 
   function renderSidebarTree() {
-    const coreMods = DATA.modules.filter((m) => !(m.isAdditional || m.number === 5));
-    const addMods = DATA.modules.filter((m) => m.isAdditional || m.number === 5);
+    const coreMods = DATA.modules.filter((m) => !(m.isAdditional || m.number === 6));
+    const addMods = DATA.modules.filter((m) => m.isAdditional || m.number === 6);
     const coreContainer = document.getElementById('sidebarModuleTree');
     const addContainer = document.getElementById('sidebarAdditionalTree');
     coreContainer.innerHTML = renderTreeGroup(coreMods);
@@ -324,9 +333,10 @@
     const shortLabels = {
       1: 'M1 · Identity & RBAC',
       2: 'M2 · Profiles & Catalogs',
-      3: 'M3 · Operations & Rubrics',
-      4: 'M4 · Finance & Sync',
-      5: 'Additional · Backup & Phase-2'
+      3: 'M3 · Operations & Chat',
+      4: 'M4 · Dynamic Rubrics',
+      5: 'M5 · Finance & Sync',
+      6: 'Additional · Backup & Phase-2'
     };
     const wrap = document.getElementById('moduleFilterPills');
     let html = `<button class="filter-pill ${activeModuleFilter === 'all' ? 'active' : ''}" data-mod-filter="all">All Tables (${DATA.totalTables})</button>`;
@@ -387,7 +397,7 @@
     let html = '';
 
     DATA.modules.forEach((mod) => {
-      const isAdd = mod.isAdditional || mod.number === 5;
+      const isAdd = mod.isAdditional || mod.number === 6;
       if (activeModuleFilter === 'core' && isAdd) return;
       if (activeModuleFilter !== 'all' && activeModuleFilter !== 'core' && String(mod.number) !== String(activeModuleFilter)) {
         return;
@@ -571,7 +581,7 @@
   // Switch Documentation Views
   function switchView(viewName) {
     currentView = viewName;
-    ['schema', 'diagrams', 'overview', 'audit'].forEach((v) => {
+    ['schema', 'diagrams', 'rubrics', 'overview', 'audit'].forEach((v) => {
       const sec = document.getElementById('view' + v.charAt(0).toUpperCase() + v.slice(1));
       const nav = document.querySelector(`[data-view="${v}"]`);
       if (v === viewName) {
@@ -804,6 +814,117 @@
     `;
   }
 
+  // Render Dynamic Rubrics Walkthrough View (With Mock Data)
+  function renderRubricsWalkthrough() {
+    document.getElementById('rubricsContent').innerHTML = `
+      <h1>Dynamic Multi-Institute &amp; Program-Scoped Rubrics — Walkthrough with Mock Data</h1>
+      <p>
+        Concrete end-to-end walkthrough of how the <strong>7 tables in Module 4</strong> work together with realistic sample rows—showing
+        <strong>global contexts</strong>, <strong>multi-institute shared contexts</strong>, <strong>program-specific question overrides</strong>,
+        <strong>student visibility filtering</strong>, and <strong>ISO/IEC 27001 physical red-flag isolation</strong>.
+      </p>
+
+      <h2>Scenario Setup</h2>
+      <ul>
+        <li><strong>Global Context:</strong> <code>Product Management</code> (<code>service_id = 3</code>) is visible to all B2C &amp; B2B students.</li>
+        <li><strong>Multi-Institute Custom Context:</strong> <code>Healthcare &amp; Pharma Strategy</code> (<code>is_global = false</code>) is shared between <strong>IIM Bangalore</strong> (<code>EPGP</code> program only) and <strong>ISB</strong> (all programs).</li>
+        <li><strong>Program-Specific Question:</strong> Inside <code>Product Management</code>, <strong>IIMB (EPGP)</strong> adds one extra question (<em>"Enterprise B2B SaaS GTM Strategy"</em>) seen only by IIMB EPGP mentors.</li>
+        <li><strong>Live Evaluation:</strong> Mentor <strong>Rahul</strong> evaluates Student <strong>Priya</strong> (<code>appointment_id = A-101</code>, IIMB EPGP, <code>Product Management</code>) and checks <code>Is Red Flag</code>.</li>
+      </ul>
+
+      <h2>1. Contexts Catalog (<code>service_contexts</code>)</h2>
+      <div class="prose-table-wrap">
+        <table class="prose-table">
+          <thead><tr><th>id</th><th>service_id</th><th>context_code</th><th>context_name</th><th>is_global</th><th>enable_red_flag</th><th>status</th></tr></thead>
+          <tbody>
+            <tr><td><code>ctx-pm-01</code></td><td><code>3</code> (Mock Interview)</td><td><code>product_management</code></td><td>Product Management</td><td><code>true</code></td><td><code>true</code></td><td><code>active</code></td></tr>
+            <tr><td><code>ctx-im3-02</code></td><td><code>4</code> (Internship)</td><td><code>internship_mentoring_3rd_session</code></td><td>Internship Mentoring - 3rd session</td><td><code>true</code></td><td><code>true</code></td><td><code>active</code></td></tr>
+            <tr><td><code>ctx-hc-03</code></td><td><code>3</code> (Mock Interview)</td><td><code>healthcare_pharma_strategy</code></td><td>Healthcare &amp; Pharma Strategy</td><td><strong><code>false</code></strong></td><td><code>true</code></td><td><code>active</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><em>Note: Deprecated legacy <code>HR</code> context is merged into <code>human_resources</code> (Human Resources) and not seeded separately.</em></p>
+
+      <h2>2. Sharing Custom Contexts (<code>service_context_scopes</code>)</h2>
+      <div class="prose-table-wrap">
+        <table class="prose-table">
+          <thead><tr><th>id</th><th>context_id</th><th>institute_id</th><th>program_id</th><th>cohort_id</th><th>Who Sees This Context</th></tr></thead>
+          <tbody>
+            <tr><td><code>scp-01</code></td><td><code>ctx-hc-03</code></td><td><code>IIM Bangalore</code></td><td><strong><code>EPGP</code></strong></td><td><code>NULL</code></td><td>All batches of IIMB EPGP (hidden from PGP)</td></tr>
+            <tr><td><code>scp-02</code></td><td><code>ctx-hc-03</code></td><td><code>ISB</code></td><td><code>NULL</code></td><td><code>NULL</code></td><td>All programs &amp; batches at ISB</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Canonical Field Dictionary (<code>master_feedback_fields</code>)</h2>
+      <div class="prose-table-wrap">
+        <table class="prose-table">
+          <thead><tr><th>id</th><th>field_code</th><th>legacy_field_name</th><th>default_label</th><th>competency_group</th><th>default_button_type</th></tr></thead>
+          <tbody>
+            <tr><td><code>fld-cust</code></td><td><code>understand_customers_business</code></td><td><code>understand_customers_business</code></td><td>Understanding Customer's Business</td><td>Customer Focus</td><td><code>option_button</code></td></tr>
+            <tr><td><code>fld-prob</code></td><td><code>problem_solving</code></td><td><code>problem_solving</code></td><td>Problem Solving Skills</td><td>Problem Solving</td><td><code>option_button</code></td></tr>
+            <tr><td><code>fld-dom</code></td><td><code>domain_or_industry_knowledge</code></td><td><code>domin_or_industry_knowledge</code></td><td>Domain / Industry Knowledge</td><td>Domain Expertise</td><td><code>option_button</code></td></tr>
+            <tr><td><code>fld-act</code></td><td><code>action_point</code></td><td><code>action_point</code></td><td>Action Point</td><td>Summary</td><td><code>textarea</code></td></tr>
+            <tr><td><code>fld-comp</code></td><td><code>feedback_to_company</code></td><td><code>feedback_to_company</code></td><td>Any feedback for the company</td><td>SIEP</td><td><code>textarea</code></td></tr>
+            <tr><td><code>fld-gtm</code></td><td><code>enterprise_b2b_gtm</code></td><td><code>NULL</code> (New)</td><td>Enterprise B2B SaaS GTM Strategy</td><td>Domain Expertise</td><td><code>option_button</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>4. Dynamic Form Builder (<code>context_feedback_fields</code>)</h2>
+      <p>When Rahul opens the form for <strong>Priya (IIMB EPGP, Product Management)</strong>, the API fetches active fields matching <code>ctx-pm-01</code> and (<code>institute_id IS NULL</code> OR Priya's institute/program):</p>
+      <div class="prose-table-wrap">
+        <table class="prose-table">
+          <thead><tr><th>id</th><th>context_id</th><th>field_id</th><th>institute / program</th><th>label</th><th>button_type</th><th>options_config (JSONB)</th><th>is_visible_to_student</th><th>seq</th></tr></thead>
+          <tbody>
+            <tr><td><code>cf-01</code></td><td><code>ctx-pm-01</code></td><td><code>fld-cust</code></td><td><code>NULL</code> / <code>NULL</code></td><td>User/customer obsession</td><td><code>option_button</code></td><td><code>Needs Imp(1), Avg(2), Good(3), Exc(4)</code></td><td><strong><code>true</code></strong></td><td>1</td></tr>
+            <tr><td><code>cf-02</code></td><td><code>ctx-pm-01</code></td><td><code>fld-prob</code></td><td><code>NULL</code> / <code>NULL</code></td><td>Problem solving skills</td><td><code>option_button</code></td><td><code>Needs Imp(1), Avg(2), Good(3), Exc(4)</code></td><td><strong><code>true</code></strong></td><td>2</td></tr>
+            <tr><td><code>cf-03</code></td><td><code>ctx-pm-01</code></td><td><code>fld-gtm</code></td><td><strong><code>IIMB</code></strong> / <strong><code>EPGP</code></strong></td><td>Enterprise B2B SaaS GTM Strategy</td><td><code>option_button</code></td><td><code>Needs Imp(1), Avg(2), Good(3), Exc(4)</code></td><td><strong><code>true</code></strong></td><td>3</td></tr>
+            <tr><td><code>cf-04</code></td><td><code>ctx-pm-01</code></td><td><code>fld-act</code></td><td><code>NULL</code> / <code>NULL</code></td><td>Action Point</td><td><code>textarea</code></td><td><code>null</code></td><td><strong><code>true</code></strong></td><td>4</td></tr>
+            <tr><td><code>cf-05</code></td><td><code>ctx-im3-02</code></td><td><code>fld-comp</code></td><td><code>NULL</code> / <code>NULL</code></td><td>Any feedback for the company</td><td><code>textarea</code></td><td><code>null</code></td><td><strong><code>false</code></strong></td><td>12</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>5. Submitted Evaluation Header (<code>evaluations</code>)</h2>
+      <div class="prose-table-wrap">
+        <table class="prose-table">
+          <thead><tr><th>id</th><th>appointment_id</th><th>context_id</th><th>mentor_id</th><th>overall_score</th><th>status</th><th>submitted_at (UTC)</th></tr></thead>
+          <tbody>
+            <tr><td><code>eval-500</code></td><td><code>A-101</code></td><td><code>ctx-pm-01</code></td><td><code>mentor-rahul</code></td><td><strong><code>3.67</code></strong> (avg of 4, 3, 4)</td><td><code>submitted</code></td><td><code>2026-12-11T08:40:00Z</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>6. Individual Answers (<code>evaluation_responses</code>)</h2>
+      <div class="prose-table-wrap">
+        <table class="prose-table">
+          <thead><tr><th>id</th><th>evaluation_id</th><th>context_field_id</th><th>field_id</th><th>selected_option</th><th>numeric_score</th><th>text_value</th></tr></thead>
+          <tbody>
+            <tr><td><code>901</code></td><td><code>eval-500</code></td><td><code>cf-01</code></td><td><code>fld-cust</code></td><td><code>'Excellent'</code></td><td><code>4.00</code></td><td><code>null</code></td></tr>
+            <tr><td><code>902</code></td><td><code>eval-500</code></td><td><code>cf-02</code></td><td><code>fld-prob</code></td><td><code>'Good'</code></td><td><code>3.00</code></td><td><code>null</code></td></tr>
+            <tr><td><code>903</code></td><td><code>eval-500</code></td><td><code>cf-03</code></td><td><code>fld-gtm</code></td><td><code>'Excellent'</code></td><td><code>4.00</code></td><td><code>null</code></td></tr>
+            <tr><td><code>904</code></td><td><code>eval-500</code></td><td><code>cf-04</code></td><td><code>fld-act</code></td><td><code>null</code></td><td><code>null</code></td><td><code>'Practice RCA &amp; B2B SaaS pricing cases.'</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>7. ISO 27001 Isolated Red Flag Vault (<code>evaluation_red_flags</code>)</h2>
+      <div class="prose-table-wrap">
+        <table class="prose-table">
+          <thead><tr><th>id</th><th>evaluation_id</th><th>appointment_id</th><th>is_red_flag</th><th>private_notes</th><th>escalated_to_institute</th><th>status</th></tr></thead>
+          <tbody>
+            <tr><td><code>rf-77</code></td><td><code>eval-500</code></td><td><code>A-101</code></td><td><code>true</code></td><td><code>'Joined 20 mins late; camera off.'</code></td><td><code>false</code> (Ops approves first)</td><td><code>open</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>Student (Priya) Sees:</strong> <code>overall_score = 3.67</code>, ratings <code>cf-01..cf-03</code>, and <code>Action Point</code> (<code>cf-04</code>). Zero access to <code>evaluation_red_flags</code> or any field with <code>is_visible_to_student = false</code>.</li>
+        <li><strong>GCI Ops Admin Sees:</strong> Everything above <strong>plus</strong> <code>rf-77</code>, and can flip <code>escalated_to_institute = true</code> to notify the IIMB Placement Director.</li>
+      </ul>
+    `;
+  }
+
   // Mobile sidebar controls
   const sidebar = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebarBackdrop');
@@ -821,6 +942,7 @@
   renderSidebarTree();
   renderFilterPills();
   renderSchema();
+  renderRubricsWalkthrough();
   renderOverview();
   renderAudit();
 

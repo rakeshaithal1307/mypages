@@ -11,7 +11,7 @@
 > 6. **`CHECK` Constraints & Standardization:** Replaced `is_active` with constrained multi-value `status` (`CHECK`), renamed `display_order` to `sequence`, removed `mentee_service_credits` (`packages_for_candidates`), and kept `master_ic_igc_codes` (dropped `master_industry`).
 > 7. **Expanded Scope Tables Added:** `candidate_one_to_one_resources`, `candidate_resources`, `case_studies`, complete CDP tables, `gd_feedbacks`, `workshop_feedbacks`, `resume_scores`, `mentor_badges` / `mentor_badges_assigned`, `questionbank_*` (3 tables), `quiz_*` (6 tables, excluding all 35 GoWin `q_*` tables), `contacts`, `hubspot_registrations`, `gocrackit_announcements`, and `terms_and_conditions`.
 > 8. **Dynamic Multi-Institute & Program-Scoped Rubrics Engine:** Replaced rigid rubric wrappers with a 100% DB-driven form engine (`service_contexts`, `service_context_scopes`, `master_feedback_fields` with typo-cleaned `field_code` + `legacy_field_name`, `context_feedback_fields` with `button_type`, `options_config` JSONB, `is_visible_to_student`, and institute/program/cohort question overrides, `evaluations`, `evaluation_responses`, and ISO 27001 physically isolated `evaluation_red_flags`; deprecated `HR` context merged into `Human Resources`).
-> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–4 (43 Core Phase-1 Platform Tables)** first, followed by **Section 5: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
+> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–5 (43 Core Phase-1 Platform Tables, with Dynamic Rubrics & Evaluations in its own dedicated Module 4)** first, followed by **Section 6: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
 
 ---
 
@@ -434,44 +434,9 @@
 
 ---
 
-## 3. Operations, Group Webinars, Chat, Dynamic Rubrics & Reflections
+## 3. Operations, Group Webinars, Chat & Reflections
 
-### 3.1 `service_contexts`
-*Master catalog of evaluation contexts per service (`HR` migrated into `Human Resources`). Global contexts use `is_global = true`; custom contexts set `is_global = false` and map via `service_context_scopes`.*
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique context identifier | `mock_interview_context.id` |
-| `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE CASCADE` | Associated service (`1..4`) | *New* |
-| `context_code` | `VARCHAR(100)` | No | `UNIQUE` | — | Clean slug (`product_management`, `human_resources`) | *New* |
-| `context_name` | `VARCHAR(150)`| No | — | — | Display title (`Context Name` in rubric sheet) | `mock_interview_context.context` / `feedback_fields.context` |
-| `description` | `TEXT` | Yes | — | — | Optional context guidance | *New* |
-| `is_global` | `BOOLEAN` | No | `DEFAULT true` | — | `true` = available to all B2C & B2B; `false` = restricted via `service_context_scopes` | *New* |
-| `enable_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Dynamically toggles Red Flag checkbox + private comment box at bottom of form | Sheet `red_flag` rows |
-| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Dropdown display order | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','inactive','archived'))` | — | Context lifecycle status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
----
-
-### 3.2 `service_context_scopes`
-*Assigns non-global custom contexts (`is_global = false`) to one or more institutes, specific programs (`EPGP`, `PGP`, `HRM`), or specific cohorts.*
-
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Scope mapping ID | *New* |
-| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE CASCADE` | Custom context being shared | *New* |
-| `institute_id` | `UUID` | No | — | `institutes(id) ON DELETE CASCADE` | Allowed institute (supports sharing 1 context across multiple institutes) | *New* |
-| `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE CASCADE` | `NULL` = all programs in institute; populated = specific program (`EPGP`, `HRM`) | *New* |
-| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | `NULL` = all batches of program; populated = one specific batch | *New* |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Scope assignment status | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
-
-*Constraint:* `UNIQUE NULLS NOT DISTINCT (context_id, institute_id, program_id, cohort_id)`.
-
----
-
-### 3.3 `appointments`
+### 3.1 `appointments`
 *Core session ledger for both 1:1 bookings and group masterclasses/webinars (`room_or_venue` removed per team decision).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -504,7 +469,7 @@
 
 ---
 
-### 3.4 `appointment_attendees`
+### 3.2 `appointment_attendees`
 *Multi-student roster for group masterclasses and cohort webinars (`UNIQUE (appointment_id, mentee_user_id)`).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -517,7 +482,7 @@
 
 ---
 
-### 3.5 `chat_threads` & 3.6 `chat_messages`
+### 3.3 `chat_threads` & 3.4 `chat_messages`
 
 #### `chat_threads`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -547,7 +512,7 @@
 
 ---
 
-### 3.7 `appointment_files`
+### 3.5 `appointment_files`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | File record ID | `appointment_files.id` |
@@ -563,7 +528,63 @@
 
 ---
 
-### 3.8 `master_feedback_fields`
+### 3.6 `reflections`
+*Candidate feedback on 1:1 and group sessions (includes merged `reflection_all` data; `UNIQUE (appointment_id, mentee_user_id)`).*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique reflection ID | `reflection.id` / `reflection_all` |
+| `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Evaluated appointment | `reflection.appointment_id` |
+| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE RESTRICT` | Candidate author | `reflection.candidate_id` |
+| `helpfulness_score`| `INTEGER` | No | — | — | Helpfulness rating (1–5) | `interview_helpful` / `session_rating` |
+| `mentor_rating` | `INTEGER` | No | — | — | Mentor rating (1–5) | `mentor_rating` |
+| `mentee_action_items`| `TEXT` | Yes | — | — | Candidate takeaway plan | `reflection.action_item` |
+| `learnings` | `TEXT` | Yes | — | — | Key personal learnings | `other_comment` / `learnings_from_session` |
+| `what_could_improve`| `TEXT` | Yes | — | — | Constructive feedback | `reflection_all.what_could_be_improved` |
+| `is_testimonial_allowed`|`BOOLEAN`|No| `DEFAULT true` | — | Public testimonial consent | `reflection.show_this_review` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','hidden','archived'))` | — | Reflection visibility | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `reflection.created` |
+
+---
+
+## 4. Dynamic Multi-Institute Rubrics & Evaluations
+
+### 4.1 `service_contexts`
+*Master catalog of evaluation contexts per service (`HR` migrated into `Human Resources`). Global contexts use `is_global = true`; custom contexts set `is_global = false` and map via `service_context_scopes`.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique context identifier | `mock_interview_context.id` |
+| `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE CASCADE` | Associated service (`1..4`) | *New* |
+| `context_code` | `VARCHAR(100)` | No | `UNIQUE` | — | Clean slug (`product_management`, `human_resources`) | *New* |
+| `context_name` | `VARCHAR(150)`| No | — | — | Display title (`Context Name` in rubric sheet) | `mock_interview_context.context` / `feedback_fields.context` |
+| `description` | `TEXT` | Yes | — | — | Optional context guidance | *New* |
+| `is_global` | `BOOLEAN` | No | `DEFAULT true` | — | `true` = available to all B2C & B2B; `false` = restricted via `service_context_scopes` | *New* |
+| `enable_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Dynamically toggles Red Flag checkbox + private comment box at bottom of form | Sheet `red_flag` rows |
+| `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Dropdown display order | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','inactive','archived'))` | — | Context lifecycle status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+---
+
+### 4.2 `service_context_scopes`
+*Assigns non-global custom contexts (`is_global = false`) to one or more institutes, specific programs (`EPGP`, `PGP`, `HRM`), or specific cohorts.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Scope mapping ID | *New* |
+| `context_id` | `UUID` | No | — | `service_contexts(id) ON DELETE CASCADE` | Custom context being shared | *New* |
+| `institute_id` | `UUID` | No | — | `institutes(id) ON DELETE CASCADE` | Allowed institute (supports sharing 1 context across multiple institutes) | *New* |
+| `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE CASCADE` | `NULL` = all programs in institute; populated = specific program (`EPGP`, `HRM`) | *New* |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE CASCADE` | `NULL` = all batches of program; populated = one specific batch | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Scope assignment status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+*Constraint:* `UNIQUE NULLS NOT DISTINCT (context_id, institute_id, program_id, cohort_id)`.
+
+---
+
+### 4.3 `master_feedback_fields`
 *Reusable dictionary of clean typo-fixed field slugs with explicit `legacy_field_name` lookup for lossless ETL migration.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -579,7 +600,7 @@
 
 ---
 
-### 3.9 `context_feedback_fields`
+### 4.4 `context_feedback_fields`
 *Dynamic Form Builder mapping ordered fields, custom labels, explanations, UI button types, JSONB options/weights, and visibility rules to each context—with optional `institute_id` / `program_id` / `cohort_id` for institute- and program-specific questions.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -605,7 +626,7 @@
 
 ---
 
-### 3.10 `evaluations`, 3.11 `evaluation_responses` & 3.12 `evaluation_red_flags`
+### 4.5 `evaluations`, 4.6 `evaluation_responses` & 4.7 `evaluation_red_flags`
 
 #### `evaluations`
 *Clean submission header (1 row per evaluated appointment).*
@@ -654,28 +675,9 @@
 
 ---
 
-### 3.13 `reflections`
-*Candidate feedback on 1:1 and group sessions (includes merged `reflection_all` data; `UNIQUE (appointment_id, mentee_user_id)`).*
+## 5. Financial Operations, Notifications & Graph Sync
 
-| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique reflection ID | `reflection.id` / `reflection_all` |
-| `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Evaluated appointment | `reflection.appointment_id` |
-| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE RESTRICT` | Candidate author | `reflection.candidate_id` |
-| `helpfulness_score`| `INTEGER` | No | — | — | Helpfulness rating (1–5) | `interview_helpful` / `session_rating` |
-| `mentor_rating` | `INTEGER` | No | — | — | Mentor rating (1–5) | `mentor_rating` |
-| `mentee_action_items`| `TEXT` | Yes | — | — | Candidate takeaway plan | `reflection.action_item` |
-| `learnings` | `TEXT` | Yes | — | — | Key personal learnings | `other_comment` / `learnings_from_session` |
-| `what_could_improve`| `TEXT` | Yes | — | — | Constructive feedback | `reflection_all.what_could_be_improved` |
-| `is_testimonial_allowed`|`BOOLEAN`|No| `DEFAULT true` | — | Public testimonial consent | `reflection.show_this_review` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','hidden','archived'))` | — | Reflection visibility | *New* |
-| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `reflection.created` |
-
----
-
-## 4. Financial Operations, Notifications & Graph Sync
-
-### 4.1 `payments`
+### 5.1 `payments`
 *Candidate payment gateway transaction ledger (Razorpay / Cashfree / Instamojo) supporting multiple retry attempts and partial refunds.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -697,7 +699,7 @@
 
 ---
 
-### 4.2 `mentor_payouts` & 4.3 `mentor_expenses`
+### 5.2 `mentor_payouts` & 5.3 `mentor_expenses`
 
 #### `mentor_payouts`
 *Supports per-appointment payouts, group workshops, and flat B2B campus day-rates.*
@@ -735,7 +737,7 @@
 
 ---
 
-### 4.4 `notifications_log` & 4.5 `graph_sync_outbox`
+### 5.4 `notifications_log` & 5.5 `graph_sync_outbox`
 
 #### `notifications_log`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -766,13 +768,13 @@
 
 ---
 
-## 5. Additional Tables (Legacy Backup, Retention & Phase-2 "Migrate As-Is")
+## 6. Additional Tables (Legacy Backup, Retention & Phase-2 "Migrate As-Is")
 
 > [!IMPORTANT]
 > **Why These 27 Tables Are Separated Here:**
-> The tables in Section 5 are migrated into PostgreSQL primarily for **historical data backup, operational continuity, static content retention, or Phase-2 roadmap features** ("migrate as-is" with standardized UTC audit columns), rather than core Phase-1 application redesign scope.
+> The tables in Section 6 are migrated into PostgreSQL primarily for **historical data backup, operational continuity, static content retention, or Phase-2 roadmap features** ("migrate as-is" with standardized UTC audit columns), rather than core Phase-1 application redesign scope.
 
-### 5.1 `saf_forms` (Phase 2 — Migrate As-Is)
+### 6.1 `saf_forms` (Phase 2 — Migrate As-Is)
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique SAF ID | `sa_forms.id` |
@@ -792,7 +794,7 @@
 
 ---
 
-### 5.2 `cdp_master_goals`, `cdp_categories`, `cdp_candidate_goals`, `cdp_plans` & `cdp_sample_plans`
+### 6.2 `cdp_master_goals`, `cdp_categories`, `cdp_candidate_goals`, `cdp_plans` & `cdp_sample_plans`
 
 #### `cdp_master_goals`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -842,7 +844,7 @@
 
 ---
 
-### 5.3 `candidate_one_to_one_resources` & `candidate_resources`
+### 6.3 `candidate_one_to_one_resources` & `candidate_resources`
 
 #### `candidate_one_to_one_resources`
 *Personal Google Drive links, recording summaries, and session durations per candidate/appointment.*
@@ -879,7 +881,7 @@
 
 ---
 
-### 5.4 `session_transcripts` & `session_insights`
+### 6.4 `session_transcripts` & `session_insights`
 
 #### `session_transcripts`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -905,7 +907,7 @@
 
 ---
 
-### 5.5 `gd_feedbacks`, 5.6 `workshop_feedbacks` & 5.7 `resume_scores`
+### 6.5 `gd_feedbacks`, 6.6 `workshop_feedbacks` & 6.7 `resume_scores`
 
 #### `gd_feedbacks`
 *Group Discussion (GD) structured 1–5 evaluation rubric scores.*
@@ -969,7 +971,7 @@
 
 ---
 
-### 5.8 `questionbank_domains`
+### 6.8 `questionbank_domains`
 *Prep domains for static Question Bank pages (`Marketing`, `Finance`, etc.).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -981,7 +983,7 @@
 
 ---
 
-### 5.9 `questionbank_categories`
+### 6.9 `questionbank_categories`
 *Question Bank categories (`Key companies trends`, `Key industry and domain trends`).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -993,7 +995,7 @@
 
 ---
 
-### 5.10 `questionbank_questions`
+### 6.10 `questionbank_questions`
 *Excel-populated interview prep questions with multi-tier answer rubrics.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1011,7 +1013,7 @@
 
 ---
 
-### 5.11 `quiz_topics` & 5.12 `quiz_topic_institutes`
+### 6.11 `quiz_topics` & 6.12 `quiz_topic_institutes`
 *(Note: Migrates platform `quiz_*` tables as-is while excluding all 35 GoWin Quiz App `q_*` tables.)*
 
 #### `quiz_topics`
@@ -1035,7 +1037,7 @@
 
 ---
 
-### 5.13 `quiz_questions` & 5.14 `quiz_answers`
+### 6.13 `quiz_questions` & 6.14 `quiz_answers`
 
 #### `quiz_questions`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1062,7 +1064,7 @@
 
 ---
 
-### 5.15 `quiz_candidate_responses` & 5.16 `quiz_candidate_scores`
+### 6.15 `quiz_candidate_responses` & 6.16 `quiz_candidate_scores`
 
 #### `quiz_candidate_responses`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1088,7 +1090,7 @@
 
 ---
 
-### 5.17 `case_studies`, 5.18 `gocrackit_announcements` & 5.19 `terms_and_conditions`
+### 6.17 `case_studies`, 6.18 `gocrackit_announcements` & 6.19 `terms_and_conditions`
 
 #### `case_studies`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1128,7 +1130,7 @@
 
 ---
 
-### 5.20 `contacts` & 5.21 `hubspot_registrations`
+### 6.20 `contacts` & 6.21 `hubspot_registrations`
 
 #### `contacts`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1156,7 +1158,7 @@
 
 ---
 
-## 6. End-to-End Visual Table Map (Entity Relationship Diagram)
+## 7. End-to-End Visual Table Map (Entity Relationship Diagram)
 
 ```mermaid
 erDiagram

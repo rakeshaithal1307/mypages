@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/styles.css?v=4.2" />
+  <link rel="stylesheet" href="assets/styles.css?v=4.3" />
 </head>
 <body>
   <div class="app-shell">
@@ -38,6 +38,11 @@
           <button class="nav-item" data-view="diagrams" id="navViewDiagrams">
             <span class="nav-icon">◈</span>
             <span>Visual ER Diagrams</span>
+            <span class="nav-count">8</span>
+          </button>
+          <button class="nav-item" data-view="rubrics" id="navViewRubrics">
+            <span class="nav-icon">⊞</span>
+            <span>Dynamic Rubrics Guide</span>
             <span class="nav-count">7</span>
           </button>
           <button class="nav-item" data-view="overview" id="navViewOverview">
@@ -109,7 +114,7 @@
             <div>
               <h1>GoCrackIt Target PostgreSQL Architecture <span class="hero-ver">v4.0</span></h1>
               <p>
-                Organized into <strong>4 Core Platform Modules (43 Tables)</strong> first, followed by <strong>Section 5: Additional Tables (27 Legacy Backup, Retention &amp; Phase-2 "Migrate As-Is" Tables)</strong> at the end for an effortless overview.
+                Organized into <strong>5 Core Platform Modules (43 Tables, with Dynamic Rubrics &amp; Evaluations in Module 4)</strong> first, followed by <strong>Section 6: Additional Tables (27 Legacy Backup, Retention &amp; Phase-2 "Migrate As-Is" Tables)</strong> at the end for an effortless overview.
                 Includes UTC auto-managed audit trails, IST recurring mentor availability, preserved <code>SMALLINT</code> service IDs (<code>1..4</code>), dynamic multi-institute &amp; program-scoped rubrics, and ISO-isolated red flags.
               </p>
             </div>
@@ -163,12 +168,17 @@
         <section id="viewAudit" class="view-section hidden">
           <div class="prose-card" id="auditContent"></div>
         </section>
+
+        <!-- VIEW 5: DYNAMIC RUBRICS WALKTHROUGH WITH MOCK DATA -->
+        <section id="viewRubrics" class="view-section hidden">
+          <div class="prose-card" id="rubricsContent"></div>
+        </section>
       </main>
     </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
-  <script src="assets/schema-data.js?v=4.2"></script>
-  <script src="assets/app.js?v=4.2"></script>
+  <script src="assets/schema-data.js?v=4.3"></script>
+  <script src="assets/app.js?v=4.3"></script>
 </body>
 </html>
