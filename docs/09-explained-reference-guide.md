@@ -175,14 +175,14 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 ### 2.4 `master_domains` & `mentor_domains`
 * **Why they exist:** Replaces comma-separated strings (`mentor.area_of_interest`) with a normalized catalog (`master_domains`) and junction table (`mentor_domains`) so mentors can be cleanly filtered and capped at 1–5 domains.
 * **Columns (`master_domains`):** `id`, `domain_name` (unique, e.g., `Consulting`, `Product Management`), `description`, `sequence`, `status`.
-* **Columns (`mentor_domains`):** `id`, `mentor_id` (FK to `mentor_profiles`), `domain_id` (FK to `master_domains`), `is_primary` (marks the mentor's primary domain vs. admin-added secondary domains), `sequence` (1–5), `status`.
+* **Columns (`mentor_domains`):** `id`, `mentor_id` (FK to `mentor_profiles`), `domain_id` (FK to `master_domains`, `UNIQUE (mentor_id, domain_id)`), `is_primary` (marks the mentor's primary domain vs. admin-added secondary domains), `sequence` (1–5), `status`.
 
 ### 2.5 `master_ic_igc_codes`
 * **Why it exists:** Retains the canonical Industry Classification (`IC`) and Industry Group Classification (`IGC`) taxonomy used for mentor semantic / cosine similarity search (`master_industry` was consolidated into this table).
 * **Columns:**
   * `id`: Unique `UUID` primary key.
   * `industry`: Canonical industry name (`Accounting`, `Airlines/Aviation`).
-  * `ic_code`: Granular industry integer code.
+  * `ic_code`: Unique granular industry integer code (`UNIQUE`).
   * `igc_code`: Broad industry group integer code.
   * `igc_description`: Human-readable sector description (`Finance Sector`, `Aviation Sector`).
   * `status`: `active`, `inactive`, or `deprecated`.
@@ -190,7 +190,7 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 ### 2.6 `services` & `mentor_services`
 * **Why they exist:** `services` is the master catalog of mentorship offerings. Its primary key is `SMALLINT` to preserve exact legacy IDs (`1 = Career Conversations`, `2 = Resume Reviews`, `3 = Mock Interviews`, `4 = Internship Mentoring`). `mentor_services` maps which services each mentor offers.
 * **Columns (`services`):** `id` (`SMALLINT` `1..4`), `service_code` (`CC`, `RR`, `MI`, `IM`), `service_name`, `duration_minutes`, `default_price`, `sequence`, `status`.
-* **Columns (`mentor_services`):** `id`, `mentor_id` (FK), `service_id` (`SMALLINT` FK), `custom_price` (optional override), `status`.
+* **Columns (`mentor_services`):** `id`, `mentor_id` (FK), `service_id` (`SMALLINT` FK, `UNIQUE (mentor_id, service_id)`), `custom_price` (optional override), `status`.
 
 ### 2.7 `mentor_badges` & `mentor_badges_assigned`
 * **Why they exist:** Tracks milestone badges (e.g., `25 Sessions Completed`, `50 Sessions Completed`, `Mentor of the Month`) awarded automatically via cron or manually by Ops.

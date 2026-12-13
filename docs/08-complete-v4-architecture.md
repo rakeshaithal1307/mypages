@@ -270,6 +270,8 @@
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Mapping status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
+*Constraint:* `UNIQUE (mentor_id, domain_id)`.
+
 ---
 
 ### 2.5 `master_ic_igc_codes`
@@ -279,7 +281,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique taxonomy record ID | `master_ic_igc_codes.id` |
 | `industry` | `VARCHAR(150)` | No | `UNIQUE` | — | Canonical industry label (`Accounting`, `Airlines/Aviation`) | `master_ic_igc_codes.industry` |
-| `ic_code` | `INTEGER` | No | — | — | Granular industry code (`1`, `2`, ...) | `master_ic_igc_codes.ic` |
+| `ic_code` | `INTEGER` | No | `UNIQUE` | — | Granular industry code (`1`, `2`, ...) | `master_ic_igc_codes.ic` |
 | `igc_code` | `INTEGER` | No | — | — | Broad industry group code (`11`, `3`, ...) | `master_ic_igc_codes.igc` |
 | `igc_description` | `VARCHAR(255)` | No | — | — | Sector description (`Finance Sector`, `Aviation Sector`) | `master_ic_igc_codes.igc_description` |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','deprecated'))` | — | Taxonomy status | *New* |
@@ -311,6 +313,8 @@
 | `custom_price` | `NUMERIC(10,2)`| Yes | — | — | Optional mentor price override | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','paused','disabled'))` | — | Mapping status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+*Constraint:* `UNIQUE (mentor_id, service_id)`.
 
 ---
 

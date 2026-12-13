@@ -123,6 +123,8 @@
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
 | `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
 
+*Table Constraint:* `UNIQUE (mentor_id, domain_id)`.
+
 ---
 
 ## 2.5 `master_ic_igc_codes`
@@ -133,7 +135,7 @@
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique taxonomy record ID | `master_ic_igc_codes.id` |
 | `industry` | `VARCHAR(150)` | No | `UNIQUE` | — | Canonical industry label (Accounting, Airlines/Aviation) | `master_ic_igc_codes.industry` |
-| `ic_code` | `INTEGER` | No | — | — | Granular industry code (1, 2, ...) | `master_ic_igc_codes.ic` |
+| `ic_code` | `INTEGER` | No | `UNIQUE` | — | Granular industry code (1, 2, ...) | `master_ic_igc_codes.ic` |
 | `igc_code` | `INTEGER` | No | — | — | Broad industry group code (11, 3, ...) | `master_ic_igc_codes.igc` |
 | `igc_description` | `VARCHAR(255)` | No | — | — | Sector description (Finance Sector, Aviation Sector) | `master_ic_igc_codes.igc_description` |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','deprecated'))` | — | Taxonomy status | *New* |
@@ -179,6 +181,8 @@
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
 | `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
+
+*Table Constraint:* `UNIQUE (mentor_id, service_id)`.
 
 ---
 
