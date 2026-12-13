@@ -11,7 +11,7 @@
 > 6. **`CHECK` Constraints & Standardization:** Replaced `is_active` with constrained multi-value `status` (`CHECK`), renamed `display_order` to `sequence`, removed `mentee_service_credits` (`packages_for_candidates`), and kept `master_ic_igc_codes` (dropped `master_industry`).
 > 7. **Expanded Scope Tables Added:** `candidate_one_to_one_resources`, `candidate_resources`, `case_studies`, complete CDP tables, `gd_feedbacks`, `workshop_feedbacks`, `resume_scores`, `mentor_badges` / `mentor_badges_assigned`, `questionbank_*` (3 tables), `quiz_*` (6 tables, excluding all 35 GoWin `q_*` tables), `contacts`, `hubspot_registrations`, `gocrackit_announcements`, and `terms_and_conditions`.
 > 8. **Dynamic Multi-Institute & Program-Scoped Rubrics Engine:** Replaced rigid rubric wrappers with a 100% DB-driven form engine (`service_contexts`, `service_context_scopes`, `master_feedback_fields` with typo-cleaned `field_code` + `legacy_field_name`, `context_feedback_fields` with `button_type`, `options_config` JSONB, `is_visible_to_student`, and institute/program/cohort question overrides, `evaluations`, `evaluation_responses`, and ISO 27001 physically isolated `evaluation_red_flags`; deprecated `HR` context merged into `Human Resources`).
-> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–5 (43 Core Phase-1 Platform Tables, with Dynamic Rubrics & Evaluations in its own dedicated Module 4)** first, followed by **Section 6: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
+> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–5 (44 Core Phase-1 Platform Tables, with Dynamic Rubrics & Evaluations in its own dedicated Module 4)** first, followed by **Section 6: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
 
 ---
 
@@ -438,6 +438,26 @@
 
 ---
 
+### 2.11 `mentee_resumes`
+*Personal multi-version resume vault for mentees, feeding `mentee_profiles.storage_used_bytes` (20 MB cap) and selectable when booking appointments.*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique resume version ID | *New* |
+| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Candidate who owns this resume | *New* |
+| `parent_resume_id` | `UUID` | Yes | — | `mentee_resumes(id) ON DELETE SET NULL` | Previous version ID for tracking v1 → v2 lineage | *New* |
+| `resume_title` | `VARCHAR(150)` | No | — | — | User-friendly label (`"Consulting CV"`, `"PM Master Resume"`) | *New* |
+| `version_number` | `INTEGER` | No | `DEFAULT 1` | — | Incremental version number (`1`, `2`, `3`...) | *New* |
+| `original_filename`|`VARCHAR(255)`| No | — | — | Original uploaded filename | *New* |
+| `s3_key` | `TEXT` | No | — | — | Private S3 object key (served via pre-signed URLs) | *New* |
+| `mime_type` | `VARCHAR(100)` | No | `DEFAULT 'application/pdf'` | — | MIME type (`application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`) | *New* |
+| `file_size_bytes` | `BIGINT` | No | `DEFAULT 0 CHECK (file_size_bytes >= 0)` | — | File size in bytes (aggregated into `mentee_profiles.storage_used_bytes`) | *New* |
+| `is_primary` | `BOOLEAN` | No | `DEFAULT false` | — | Default resume pre-selected during booking *(partial unique index where `is_primary = true AND status = 'active'`)* | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived','deleted'))` | — | Lifecycle status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+---
+
 ## 3. Operations, Group Webinars, Chat & Reflections
 
 ### 3.1 `appointments`
@@ -521,6 +541,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | File record ID | `appointment_files.id` |
 | `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Associated appointment | `appointment_files.app_id` |
+| `mentee_resume_id` | `UUID` | Yes | — | `mentee_resumes(id) ON DELETE SET NULL` | Optional link to saved `mentee_resumes` version (avoids S3 duplication) | *New* |
 | `file_type` | `VARCHAR(30)` | No | `DEFAULT 'resume' CHECK (file_type IN ('initial_resume','revised_resume','jd','case_file'))` | — | Document category | *New* |
 | `original_filename`|`VARCHAR(255)`| No | — | — | Original file name (split on `;`) | `appointment_files.file_name` |
 | `s3_key` | `TEXT` | No | — | — | Storage URL / S3 key | `appointment_files.file_name` |
@@ -1197,6 +1218,8 @@ erDiagram
     users ||--o{ career_transitions : "transitions"
     master_domains ||--o{ career_transitions : "targets_domain"
     users ||--o{ profile_other_details : "owns"
+    users ||--o{ mentee_resumes : "versions_resumes"
+    mentee_resumes |o--o{ appointment_files : "linked_to_session"
 
     %% Mentor Catalogs & Availability (IST)
     master_domains ||--o{ mentor_domains : "categorizes"

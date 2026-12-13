@@ -33,8 +33,8 @@
   const DIAGRAMS = [
     {
       id: 'core',
-      label: 'Core Scope Blueprint (43 Tables)',
-      title: 'Core Phase-1 Platform Blueprint — Modules 1 to 4 Only (43 Tables)',
+      label: 'Core Scope Blueprint (44 Tables)',
+      title: 'Core Phase-1 Platform Blueprint — Modules 1 to 5 Only (44 Tables)',
       code: `erDiagram
     users ||--o| user_details : "has_profile_details"
     users ||--o| user_account_statuses : "current_status"
@@ -64,6 +64,8 @@
     users ||--o{ career_transitions : "transitions"
     master_domains ||--o{ career_transitions : "targets_domain"
     users ||--o{ profile_other_details : "owns"
+    users ||--o{ mentee_resumes : "versions_resumes"
+    mentee_resumes |o--o{ appointment_files : "linked_to_session"
     mentor_profiles ||--o{ mentor_availability_rules : "weekly_ist_slots"
     services ||--o{ service_contexts : "specializes"
     service_contexts ||--o{ service_context_scopes : "shared_across"
@@ -112,7 +114,7 @@
     {
       id: 'm2',
       label: 'M2: Profiles, Vetting & Availability',
-      title: 'Module 2 — Profiles, Internal Admin Vetting, Taxonomies, Badges & IST Availability (15 Tables)',
+      title: 'Module 2 — Profiles, Internal Admin Vetting, Taxonomies, Badges, IST Availability & Resumes (16 Tables)',
       code: `erDiagram
     users ||--o| mentee_profiles : "mentee_identity"
     master_programs ||--o{ mentee_profiles : "enrolls"
@@ -131,6 +133,7 @@
     users ||--o{ career_transitions : "x_to_y_transitions"
     master_domains ||--o{ career_transitions : "fresher_target_domain"
     users ||--o{ profile_other_details : "portfolio_items"
+    users ||--o{ mentee_resumes : "multi_version_resumes"
     mentor_profiles ||--o{ mentor_availability_rules : "weekly_ist_slots"`
     },
     {
@@ -220,8 +223,8 @@
     },
     {
       id: 'master',
-      label: 'Full 70-Table Blueprint',
-      title: 'Complete End-to-End Entity Relationship Blueprint Including Additional Tables (70 Tables)',
+      label: 'Full 71-Table Blueprint',
+      title: 'Complete End-to-End Entity Relationship Blueprint Including Additional Tables (71 Tables)',
       code: DATA.masterMermaid
     }
   ];

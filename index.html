@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/styles.css?v=4.4" />
+  <link rel="stylesheet" href="assets/styles.css?v=4.5" />
 </head>
 <body>
   <div class="app-shell">
@@ -33,7 +33,7 @@
           <button class="nav-item active" data-view="schema" id="navViewSchema">
             <span class="nav-icon">▤</span>
             <span>Data Dictionary &amp; Guide</span>
-            <span class="nav-count" id="navTotalCount">70</span>
+            <span class="nav-count" id="navTotalCount">71</span>
           </button>
           <button class="nav-item" data-view="diagrams" id="navViewDiagrams">
             <span class="nav-icon">◈</span>
@@ -56,7 +56,7 @@
         </div>
 
         <div class="nav-group" id="moduleTreeGroup">
-          <div class="nav-group-label">Core Scope Modules (43)</div>
+          <div class="nav-group-label">Core Scope Modules (44)</div>
           <div id="sidebarModuleTree"></div>
           <div class="nav-group-label" style="margin-top:14px;">Additional / As-Is (27)</div>
           <div id="sidebarAdditionalTree"></div>
@@ -82,7 +82,7 @@
             <input
               type="text"
               id="globalSearch"
-              placeholder="Search 70 tables, columns, descriptions, or legacy MySQL sources... ( / )"
+              placeholder="Search 71 tables, columns, descriptions, or legacy MySQL sources... ( / )"
               autocomplete="off"
             />
             <button class="search-clear hidden" id="searchClear" title="Clear search">✕</button>
@@ -103,7 +103,7 @@
       <!-- Module Quick Filter Bar (Visible on Schema View) -->
       <div class="filter-bar" id="filterBar">
         <div class="filter-pills" id="moduleFilterPills"></div>
-        <div class="filter-status" id="filterStatus">Showing 70 tables</div>
+        <div class="filter-status" id="filterStatus">Showing 71 tables</div>
       </div>
 
       <!-- Main Scrollable Content -->
@@ -114,7 +114,7 @@
             <div>
               <h1>GoCrackIt Target PostgreSQL Architecture <span class="hero-ver">v4.0</span></h1>
               <p>
-                Organized into <strong>5 Core Platform Modules (43 Tables, with Dynamic Rubrics &amp; Evaluations in Module 4)</strong> first, followed by <strong>Section 6: Additional Tables (27 Legacy Backup, Retention &amp; Phase-2 "Migrate As-Is" Tables)</strong> at the end for an effortless overview.
+                Organized into <strong>5 Core Platform Modules (44 Tables, with Dynamic Rubrics &amp; Evaluations in Module 4)</strong> first, followed by <strong>Section 6: Additional Tables (27 Legacy Backup, Retention &amp; Phase-2 "Migrate As-Is" Tables)</strong> at the end for an effortless overview.
                 Includes UTC auto-managed audit trails, IST recurring mentor availability, preserved <code>SMALLINT</code> service IDs (<code>1..4</code>), dynamic multi-institute &amp; program-scoped rubrics, and ISO-isolated red flags.
               </p>
             </div>
@@ -122,7 +122,7 @@
           </div>
 
           <div class="global-audit-callout">
-            <div class="callout-title">Global UTC Audit Standard (Applied to All 70 Tables)</div>
+            <div class="callout-title">Global UTC Audit Standard (Applied to All 71 Tables)</div>
             <div class="callout-grid">
               <div><code>created_by UUID</code> — Creator <code>users.id</code> (<code>NULL</code> for system/self-signup)</div>
               <div><code>created_at TIMESTAMPTZ</code> — Auto-filled UTC timestamp via trigger (never from payload)</div>
@@ -138,7 +138,7 @@
         <section id="viewDiagrams" class="view-section hidden">
           <div class="section-intro">
             <h1>Visual Entity-Relationship (ER) Table Maps</h1>
-            <p>Start with the clean <strong>43-Table Core Scope Blueprint</strong> or module-level maps, or inspect the Additional Tables and full 70-table master blueprint with zoom &amp; pan controls.</p>
+            <p>Start with the clean <strong>44-Table Core Scope Blueprint</strong> or module-level maps, or inspect the Additional Tables and full 71-table master blueprint with zoom &amp; pan controls.</p>
           </div>
 
           <div class="diagram-tabs" id="diagramTabs"></div>
@@ -178,7 +178,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
-  <script src="assets/schema-data.js?v=4.4"></script>
-  <script src="assets/app.js?v=4.4"></script>
+  <script src="assets/schema-data.js?v=4.5"></script>
+  <script src="assets/app.js?v=4.5"></script>
 </body>
 </html>

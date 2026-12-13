@@ -224,6 +224,10 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 * **Why it exists:** Stores recurring weekly availability windows migrated from `mentor_availability` (ignoring 8× duplicated `wp_ea_connections`). Weekly slots remain anchored in **IST (`Asia/Kolkata`)** so early-morning slots never shift days across midnight.
 * **Columns:** `id`, `mentor_id` (FK), `day_of_week` (`Monday`..`Sunday`), `start_time` (`TIME`), `end_time` (`TIME`), `timezone` (`DEFAULT 'Asia/Kolkata'`), `effective_from` (`DATE`), `effective_to` (`DATE`), `status` (`active`, `paused`, `expired`).
 
+### 2.11 `mentee_resumes`
+* **Why it exists:** Personal multi-version resume vault allowing mentees to store and manage multiple resume versions (e.g., `"Consulting CV v1"`, `"PM Resume v2"`) on their profile before booking, enforce the 20 MB storage cap in `mentee_profiles.storage_used_bytes`, and attach a saved version to any appointment without duplicating S3 files.
+* **Columns:** `id`, `mentee_user_id` (FK), `parent_resume_id` (optional self-FK for v1 → v2 lineage), `resume_title`, `version_number`, `original_filename`, `s3_key` (private S3 object key), `mime_type`, `file_size_bytes`, `is_primary` (default resume for booking), `status` (`active`, `archived`, `deleted`).
+
 ---
 
 ## Module 3: Operations, Group Webinars, Chat & Reflections
@@ -265,7 +269,7 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 
 ### 3.5 `appointment_files`
 * **Why it exists:** Versioned document vault for candidate resumes, job descriptions, and mentor-revised resume uploads (`appointment_files` + `appointment_files_revised`).
-* **Columns:** `id`, `appointment_id` (FK), `file_type` (`initial_resume`, `revised_resume`, `jd`, `case_file`), `original_filename`, `s3_key`, `version_number`, `mentor_approved` (sign-off flag), `uploaded_by` (nullable FK for legacy 2018 rows), `status`.
+* **Columns:** `id`, `appointment_id` (FK), `mentee_resume_id` (nullable FK to `mentee_resumes` when attaching a saved profile resume), `file_type` (`initial_resume`, `revised_resume`, `jd`, `case_file`), `original_filename`, `s3_key`, `version_number`, `mentor_approved` (sign-off flag), `uploaded_by` (nullable FK for legacy 2018 rows), `status`.
 
 ### 3.6 `reflections`
 * **Why it exists:** Captures candidate ratings and takeaways on 1:1 and group sessions (merging `reflection` + `reflection_all` + `one_to_many_feedbacks`, keyed by `UNIQUE (appointment_id, mentee_user_id)`).

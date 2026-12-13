@@ -106,6 +106,7 @@
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | File record ID | `appointment_files.id` |
 | `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Associated appointment | `appointment_files.app_id` |
+| `mentee_resume_id` | `UUID` | Yes | — | `mentee_resumes(id) ON DELETE SET NULL` | Optional link to saved mentee_resumes version (avoids S3 duplication) | *New* |
 | `file_type` | `VARCHAR(30)` | No | `DEFAULT 'resume' CHECK (file_type IN ('initial_resume','revised_resume','jd','case_file'))` | — | Document category | *New* |
 | `original_filename` | `VARCHAR(255)` | No | — | — | Original file name (split on ;) | `appointment_files.file_name` |
 | `s3_key` | `TEXT` | No | — | — | Storage URL / S3 key | `appointment_files.file_name` |

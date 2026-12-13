@@ -345,3 +345,27 @@
 
 ---
 
+## 2.11 `mentee_resumes`
+
+**Why This Table Exists:** Personal multi-version resume vault allowing mentees to store and manage multiple resume versions (e.g., `"Consulting CV v1"`, `"PM Resume v2"`) on their profile before booking, enforce the 20 MB storage cap in `mentee_profiles.storage_used_bytes`, and attach a saved version to any appointment without duplicating S3 files.
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique resume version ID | *New* |
+| `mentee_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Candidate who owns this resume | *New* |
+| `parent_resume_id` | `UUID` | Yes | — | `mentee_resumes(id) ON DELETE SET NULL` | Previous version ID for tracking v1 → v2 lineage | *New* |
+| `resume_title` | `VARCHAR(150)` | No | — | — | User-friendly label ("Consulting CV", "PM Master Resume") | *New* |
+| `version_number` | `INTEGER` | No | `DEFAULT 1` | — | Incremental version number (1, 2, 3...) | *New* |
+| `original_filename` | `VARCHAR(255)` | No | — | — | Original uploaded filename | *New* |
+| `s3_key` | `TEXT` | No | — | — | Private S3 object key (served via pre-signed URLs) | *New* |
+| `mime_type` | `VARCHAR(100)` | No | `DEFAULT 'application/pdf'` | — | MIME type (application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document) | *New* |
+| `file_size_bytes` | `BIGINT` | No | `DEFAULT 0 CHECK (file_size_bytes >= 0)` | — | File size in bytes (aggregated into mentee_profiles.storage_used_bytes) | *New* |
+| `is_primary` | `BOOLEAN` | No | `DEFAULT false` | — | Default resume pre-selected during booking *(partial unique index where is_primary = true AND status = 'active')* | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','archived','deleted'))` | — | Lifecycle status | *New* |
+| `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
+| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
+| `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
+| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
+
+---
+
