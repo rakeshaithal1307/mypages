@@ -306,19 +306,23 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 * **Why it exists:** Dedicated candidate checkout ledger (`appointment_payment`) supporting multiple payment attempts/retries per booking, Razorpay/Cashfree/Instamojo references, GST/discount breakdowns, and partial refunds.
 * **Columns:** `id`, `user_id` (paying candidate), `appointment_id` (nullable FK), `payment_gateway`, `gateway_order_id`, `gateway_transaction_id`, `gross_amount`, `discount_amount`, `tax_amount`, `amount_paid`, `currency`, `status`, `gateway_payload` (`JSONB`).
 
-### 5.2 `mentor_payouts`
-* **Why it exists:** Unified mentor honorarium ledger supporting 1:1 session payouts (`mentor_payment`), group workshop payouts (`one_to_many_sessions`), and flat B2B campus day-rates (`mentor_per_day_sessions`, e.g., ₹8,000 flat fee for 13 sessions).
-* **Columns:** `id`, `payout_type` (`per_appointment`, `campus_day_rate`, `group_session`), `appointment_id` (nullable with partial unique index), `mentor_id` (FK), `institute_id` (FK for campus drives), `session_date`, `sessions_count`, `amount_promised`, `amount_paid`, `payment_status`, `settlement_date`, `remarks`.
+### 5.2 `mentor_session_commitments`
+* **Why it exists:** Separates Operations' **pre-start-of-day promise** from Accounts' final settlement (`mentor_payouts`). Before a campus drive or bulk session day starts, Ops records that a mentor has promised `N` sessions (e.g., `18`) for an `amount_promised` (e.g., `₹4,000`). `completed_sessions_count` stays **`NULL`** until the day concludes so unrun commitments are never confused with `0` completed sessions.
+* **Columns:** `id`, `mentor_id` (FK), `institute_id` (nullable FK), `cohort_id` (nullable FK), `commitment_type` (`campus_day_rate`, `group_session`, `bulk_allocation`), `session_date`, `promised_sessions_count`, `completed_sessions_count` (nullable `INTEGER`, `NULL` until completed), `amount_promised`, `remarks`, `status` (`promised`, `in_progress`, `fulfilled`, `partially_fulfilled`, `cancelled`).
 
-### 5.3 `mentor_expenses`
+### 5.3 `mentor_payouts`
+* **Why it exists:** Accounts settlement ledger supporting 1:1 session payouts (`mentor_payment`), group workshop payouts (`one_to_many_sessions`), and settlements linked to pre-day promises (`commitment_id` → `mentor_session_commitments`, migrated from `mentor_per_day_sessions`).
+* **Columns:** `id`, `payout_type` (`per_appointment`, `campus_day_rate`, `group_session`), `appointment_id` (nullable with partial unique index), `commitment_id` (nullable FK to `mentor_session_commitments`), `mentor_id` (FK), `institute_id` (FK for campus drives), `amount_promised`, `amount_paid`, `payment_status`, `settlement_date`, `remarks`.
+
+### 5.4 `mentor_expenses`
 * **Why it exists:** Tracks mentor travel, hotel, and food reimbursement claims from campus visits.
 * **Columns:** `id`, `mentor_id` (FK), `institute_id` (FK resolved via `cohort_code`), `expense_date`, `category`, `payment_mode`, `amount`, `bill_receipt_url` (nullable for legacy rows), `status`, `remarks`.
 
-### 5.4 `notifications_log`
+### 5.5 `notifications_log`
 * **Why it exists:** Tracks automated Email and WhatsApp deliveries and links directly to `appointment_id` so 12-hour and 30-minute session reminders are idempotent and never sent twice.
 * **Columns:** `id`, `recipient_user_id` (FK), `appointment_id` (nullable FK), `channel` (`email`, `whatsapp`), `template_code` (`REMINDER_12H`, `SESSION_BOOKED`), `destination`, `status` (`queued`, `sent`, `failed`, `delivered`), `scheduled_for`, `sent_at`, `error_message`.
 
-### 5.5 `graph_sync_outbox`
+### 5.6 `graph_sync_outbox`
 * **Why it exists:** Implements the transactional outbox pattern so profile, work experience, and career transition updates in PostgreSQL are reliably synchronized into Memgraph without dual-write inconsistencies.
 * **Columns:** `id`, `event_type`, `payload` (`JSONB`), `status` (`pending`, `processed`, `failed`), `retry_count`, `last_error`, `processed_at`.
 

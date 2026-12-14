@@ -33,8 +33,8 @@
   const DIAGRAMS = [
     {
       id: 'core',
-      label: 'Core Scope Blueprint (44 Tables)',
-      title: 'Core Phase-1 Platform Blueprint — Modules 1 to 5 Only (44 Tables)',
+      label: 'Core Scope Blueprint (45 Tables)',
+      title: 'Core Phase-1 Platform Blueprint — Modules 1 to 5 Only (45 Tables)',
       code: `erDiagram
     users ||--o| user_details : "has_profile_details"
     users ||--o| user_account_statuses : "current_status"
@@ -90,6 +90,8 @@
     users ||--o{ payments : "pays"
     appointments ||--o{ payments : "checkout_attempts"
     appointments ||--o| mentor_payouts : "triggers_settlement"
+    mentor_profiles ||--o{ mentor_session_commitments : "commits_before_day"
+    mentor_session_commitments ||--o{ mentor_payouts : "settled_by"
     mentor_profiles ||--o{ mentor_payouts : "receives_payout"
     mentor_profiles ||--o{ mentor_expenses : "claims"
     appointments ||--o{ notifications_log : "triggers_reminders"`
@@ -177,10 +179,13 @@
     {
       id: 'm5',
       label: 'M5: Finance, Notifications & Sync',
-      title: 'Module 5 — Candidate Payments, Mentor Payouts, Expenses, Notifications & Memgraph Outbox (5 Tables)',
+      title: 'Module 5 — Candidate Payments, Session Commitments, Mentor Payouts, Expenses, Notifications & Memgraph Outbox (6 Tables)',
       code: `erDiagram
     users ||--o{ payments : "checkout_attempts"
     appointments ||--o{ payments : "paid_for"
+    mentor_profiles ||--o{ mentor_session_commitments : "pre_day_promise"
+    institutes ||--o{ mentor_session_commitments : "campus_drive"
+    mentor_session_commitments ||--o{ mentor_payouts : "settled_via"
     appointments ||--o| mentor_payouts : "per_session_or_group"
     mentor_profiles ||--o{ mentor_payouts : "beneficiary"
     institutes ||--o{ mentor_payouts : "campus_day_rate"
@@ -223,8 +228,8 @@
     },
     {
       id: 'master',
-      label: 'Full 71-Table Blueprint',
-      title: 'Complete End-to-End Entity Relationship Blueprint Including Additional Tables (71 Tables)',
+      label: 'Full 72-Table Blueprint',
+      title: 'Complete End-to-End Entity Relationship Blueprint Including Additional Tables (72 Tables)',
       code: DATA.masterMermaid
     }
   ];

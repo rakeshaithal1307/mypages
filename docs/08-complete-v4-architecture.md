@@ -11,7 +11,7 @@
 > 6. **`CHECK` Constraints & Standardization:** Replaced `is_active` with constrained multi-value `status` (`CHECK`), renamed `display_order` to `sequence`, removed `mentee_service_credits` (`packages_for_candidates`), and kept `master_ic_igc_codes` (dropped `master_industry`).
 > 7. **Expanded Scope Tables Added:** `candidate_one_to_one_resources`, `candidate_resources`, `case_studies`, complete CDP tables, `gd_feedbacks`, `workshop_feedbacks`, `resume_scores`, `mentor_badges` / `mentor_badges_assigned`, `questionbank_*` (3 tables), `quiz_*` (6 tables, excluding all 35 GoWin `q_*` tables), `contacts`, `hubspot_registrations`, `gocrackit_announcements`, and `terms_and_conditions`.
 > 8. **Dynamic Multi-Institute & Program-Scoped Rubrics Engine:** Replaced rigid rubric wrappers with a 100% DB-driven form engine (`service_contexts`, `service_context_scopes`, `master_feedback_fields` with typo-cleaned `field_code` + `legacy_field_name`, `context_feedback_fields` with `button_type`, `options_config` JSONB, `is_visible_to_student`, and institute/program/cohort question overrides, `evaluations`, `evaluation_responses`, and ISO 27001 physically isolated `evaluation_red_flags`; deprecated `HR` context merged into `Human Resources`).
-> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–5 (44 Core Phase-1 Platform Tables, with Dynamic Rubrics & Evaluations in its own dedicated Module 4)** first, followed by **Section 6: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
+> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–5 (45 Core Phase-1 Platform Tables, with Dynamic Rubrics & Evaluations in its own dedicated Module 4)** first, followed by **Section 6: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
 
 ---
 
@@ -724,22 +724,39 @@
 
 ---
 
-### 5.2 `mentor_payouts` & 5.3 `mentor_expenses`
+### 5.2 `mentor_session_commitments`, 5.3 `mentor_payouts` & 5.4 `mentor_expenses`
+
+#### `mentor_session_commitments`
+*Operations pre-start-of-day promise table recording N promised sessions at X promised honorarium before the day begins (`completed_sessions_count` remains `NULL` until the day concludes).*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique commitment ID | *New* |
+| `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Mentor making the commitment | `mentor_per_day_sessions.mentor_id` |
+| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (for campus drives) | `mentor_per_day_sessions.institute` |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE SET NULL` | Optional target cohort | `mentor_per_day_sessions.institute` |
+| `commitment_type` | `VARCHAR(30)` | No | `DEFAULT 'campus_day_rate' CHECK (commitment_type IN ('campus_day_rate','group_session','bulk_allocation'))` | — | Type of pre-agreed commitment | *New* |
+| `session_date` | `DATE` | No | — | — | Scheduled date of the commitment | `mentor_per_day_sessions.session_date` |
+| `promised_sessions_count`|`INTEGER`| No | `CHECK (promised_sessions_count >= 1)` | — | Target sessions promised before start of day (e.g., `18`) | `mentor_per_day_sessions.no_of_sessions` |
+| `completed_sessions_count`|`INTEGER`| Yes | `DEFAULT NULL CHECK (completed_sessions_count IS NULL OR completed_sessions_count >= 0)` | — | Actual sessions achieved (`NULL` before day runs; filled after completion) | `mentor_per_day_sessions.no_of_sessions` |
+| `amount_promised` | `NUMERIC(10,2)` | No | `CHECK (amount_promised >= 0)` | — | Honorarium promised for the commitment (e.g., `4000.00`) | `mentor_per_day_sessions.amount_promised` |
+| `remarks` | `TEXT` | Yes | — | — | Ops agreement notes | `mentor_per_day_sessions.remarks` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'promised' CHECK (status IN ('promised','in_progress','fulfilled','partially_fulfilled','cancelled'))` | — | Fulfillment lifecycle | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
 #### `mentor_payouts`
-*Supports per-appointment payouts, group workshops, and flat B2B campus day-rates.*
+*Accounts settlement ledger for per-appointment payouts, group workshops, and pre-agreed `mentor_session_commitments`.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Payout record ID | `mentor_payment.id` |
 | `payout_type` | `VARCHAR(30)` | No | `DEFAULT 'per_appointment' CHECK (payout_type IN ('per_appointment','campus_day_rate','group_session'))` | — | Settlement model | *New* |
-| `appointment_id` | `UUID` | Yes | *(Partial unique index where non-null)* | `appointments(id) ON DELETE RESTRICT` | Linked session (`NULL` for `campus_day_rate`) | `mentor_payment.app_id` / `one_to_many_sessions` |
+| `appointment_id` | `UUID` | Yes | *(Partial unique index where non-null)* | `appointments(id) ON DELETE RESTRICT` | Linked 1:1/group session (`NULL` when settled via `commitment_id`) | `mentor_payment.app_id` / `one_to_many_sessions` |
+| `commitment_id` | `UUID` | Yes | — | `mentor_session_commitments(id) ON DELETE RESTRICT` | Linked pre-day Ops commitment (for campus day-rates / bulk commitments) | *New* |
 | `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Beneficiary mentor | `mentor_payment.mentor_id` |
 | `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (for campus day-rates) | `mentor_per_day_sessions.institute` |
-| `session_date` | `DATE` | Yes | — | — | Campus visit date | `mentor_per_day_sessions.session_date` |
-| `sessions_count` | `INTEGER` | No | `DEFAULT 1` | — | Sessions covered | `mentor_per_day_sessions.no_of_sessions` |
-| `amount_promised` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Promised honorarium | `mentor_payment.amount` / `mentor_per_day_sessions.amount_promised` |
-| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Actually settled amount | `mentor_payment.amount_paid` |
+| `amount_promised` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Promised honorarium (for 1:1 / direct payouts) | `mentor_payment.amount_promised` |
+| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Actually settled amount (after TDS / adjustments) | `mentor_payment.amount_paid` |
 | `payment_status` | `VARCHAR(30)` | No | `DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid','in_processing','paid','disputed'))` | — | Settlement status | `payment_status` |
 | `settlement_date` | `TIMESTAMPTZ` | Yes | — | — | UTC settlement date | `payment_date` |
 | `remarks` | `TEXT` | Yes | — | — | Accounts notes | `remarks` |
@@ -762,7 +779,7 @@
 
 ---
 
-### 5.4 `notifications_log` & 5.5 `graph_sync_outbox`
+### 5.5 `notifications_log` & 5.6 `graph_sync_outbox`
 
 #### `notifications_log`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -1292,6 +1309,9 @@ erDiagram
     users ||--o{ payments : "pays"
     appointments ||--o{ payments : "checkout_attempts"
     appointments ||--o| mentor_payouts : "triggers_settlement"
+    mentor_profiles ||--o{ mentor_session_commitments : "commits_before_day"
+    institutes ||--o{ mentor_session_commitments : "sponsors_campus_drive"
+    mentor_session_commitments ||--o{ mentor_payouts : "settled_by"
     mentor_profiles ||--o{ mentor_payouts : "receives_payout"
     institutes ||--o{ mentor_payouts : "funds_campus_day_rate"
     mentor_profiles ||--o{ mentor_expenses : "claims"

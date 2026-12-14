@@ -28,21 +28,44 @@
 
 ---
 
-## 5.2.1 `mentor_payouts`
+## 5.2.1 `mentor_session_commitments`
 
-**Why This Table Exists:** Unified mentor honorarium ledger supporting 1:1 session payouts (`mentor_payment`), group workshop payouts (`one_to_many_sessions`), and flat B2B campus day-rates (`mentor_per_day_sessions`, e.g., ₹8,000 flat fee for 13 sessions).
+**Why This Table Exists:** Operations pre-start-of-day promise table recording N promised sessions at X promised honorarium before the day begins (completed_sessions_count remains NULL until the day concludes so unrun commitments are distinct from 0).
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique commitment ID | *New* |
+| `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Mentor making the commitment | `mentor_per_day_sessions.mentor_id` |
+| `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (for campus drives) | `mentor_per_day_sessions.institute` |
+| `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE SET NULL` | Optional target cohort | `mentor_per_day_sessions.institute` |
+| `commitment_type` | `VARCHAR(30)` | No | `DEFAULT 'campus_day_rate' CHECK (commitment_type IN ('campus_day_rate','group_session','bulk_allocation'))` | — | Type of pre-agreed commitment | *New* |
+| `session_date` | `DATE` | No | — | — | Scheduled date of the commitment | `mentor_per_day_sessions.session_date` |
+| `promised_sessions_count` | `INTEGER` | No | `CHECK (promised_sessions_count >= 1)` | — | Target sessions promised before start of day (e.g., 18) | `mentor_per_day_sessions.no_of_sessions` |
+| `completed_sessions_count` | `INTEGER` | Yes | `DEFAULT NULL CHECK (completed_sessions_count IS NULL OR completed_sessions_count >= 0)` | — | Actual sessions achieved (NULL before day runs; filled after completion) | `mentor_per_day_sessions.no_of_sessions` |
+| `amount_promised` | `NUMERIC(10,2)` | No | `CHECK (amount_promised >= 0)` | — | Honorarium promised for the commitment (e.g., 4000.00) | `mentor_per_day_sessions.amount_promised` |
+| `remarks` | `TEXT` | Yes | — | — | Ops agreement notes | `mentor_per_day_sessions.remarks` |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'promised' CHECK (status IN ('promised','in_progress','fulfilled','partially_fulfilled','cancelled'))` | — | Fulfillment lifecycle | *New* |
+| `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
+| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
+| `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
+| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
+
+---
+
+## 5.2.2 `mentor_payouts`
+
+**Why This Table Exists:** Accounts settlement ledger supporting 1:1 session payouts (`mentor_payment`), group workshop payouts (`one_to_many_sessions`), and settlements linked to pre-day promises (`commitment_id` → `mentor_session_commitments`, migrated from `mentor_per_day_sessions`).
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Payout record ID | `mentor_payment.id` |
 | `payout_type` | `VARCHAR(30)` | No | `DEFAULT 'per_appointment' CHECK (payout_type IN ('per_appointment','campus_day_rate','group_session'))` | — | Settlement model | *New* |
-| `appointment_id` | `UUID` | Yes | `*(Partial unique index where non-null)*` | `appointments(id) ON DELETE RESTRICT` | Linked session (NULL for campus_day_rate) | `mentor_payment.app_id / one_to_many_sessions` |
+| `appointment_id` | `UUID` | Yes | `*(Partial unique index where non-null)*` | `appointments(id) ON DELETE RESTRICT` | Linked 1:1/group session (NULL when settled via commitment_id) | `mentor_payment.app_id / one_to_many_sessions` |
+| `commitment_id` | `UUID` | Yes | — | `mentor_session_commitments(id) ON DELETE RESTRICT` | Linked pre-day Ops commitment (for campus day-rates / bulk commitments) | *New* |
 | `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE RESTRICT` | Beneficiary mentor | `mentor_payment.mentor_id` |
 | `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Sponsoring institute (for campus day-rates) | `mentor_per_day_sessions.institute` |
-| `session_date` | `DATE` | Yes | — | — | Campus visit date | `mentor_per_day_sessions.session_date` |
-| `sessions_count` | `INTEGER` | No | `DEFAULT 1` | — | Sessions covered | `mentor_per_day_sessions.no_of_sessions` |
-| `amount_promised` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Promised honorarium | `mentor_payment.amount / mentor_per_day_sessions.amount_promised` |
-| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Actually settled amount | `mentor_payment.amount_paid` |
+| `amount_promised` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Promised honorarium (for 1:1 / direct payouts) | `mentor_payment.amount_promised` |
+| `amount_paid` | `NUMERIC(10,2)` | No | `DEFAULT 0.00` | — | Actually settled amount (after TDS / adjustments) | `mentor_payment.amount_paid` |
 | `payment_status` | `VARCHAR(30)` | No | `DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid','in_processing','paid','disputed'))` | — | Settlement status | `payment_status` |
 | `settlement_date` | `TIMESTAMPTZ` | Yes | — | — | UTC settlement date | `payment_date` |
 | `remarks` | `TEXT` | Yes | — | — | Accounts notes | `remarks` |
@@ -53,7 +76,7 @@
 
 ---
 
-## 5.2.2 `mentor_expenses`
+## 5.2.3 `mentor_expenses`
 
 **Why This Table Exists:** Tracks mentor travel, hotel, and food reimbursement claims from campus visits.
 
@@ -76,7 +99,7 @@
 
 ---
 
-## 5.4.1 `notifications_log`
+## 5.5.1 `notifications_log`
 
 **Why This Table Exists:** Tracks automated Email and WhatsApp deliveries and links directly to `appointment_id` so 12-hour and 30-minute session reminders are idempotent and never sent twice.
 
@@ -99,7 +122,7 @@
 
 ---
 
-## 5.4.2 `graph_sync_outbox`
+## 5.5.2 `graph_sync_outbox`
 
 **Why This Table Exists:** Implements the transactional outbox pattern so profile, work experience, and career transition updates in PostgreSQL are reliably synchronized into Memgraph without dual-write inconsistencies.
 
