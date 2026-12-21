@@ -11,7 +11,7 @@
 > 6. **`CHECK` Constraints & Standardization:** Replaced `is_active` with constrained multi-value `status` (`CHECK`), renamed `display_order` to `sequence`, removed `mentee_service_credits` (`packages_for_candidates`), and kept `master_ic_igc_codes` (dropped `master_industry`).
 > 7. **Expanded Scope Tables Added:** `candidate_one_to_one_resources`, `candidate_resources`, `case_studies`, complete CDP tables, `gd_feedbacks`, `workshop_feedbacks`, `resume_scores`, `mentor_badges` / `mentor_badges_assigned`, `questionbank_*` (3 tables), `quiz_*` (6 tables, excluding all 35 GoWin `q_*` tables), `contacts`, `hubspot_registrations`, `gocrackit_announcements`, and `terms_and_conditions`.
 > 8. **Dynamic Multi-Institute & Program-Scoped Rubrics Engine:** Replaced rigid rubric wrappers with a 100% DB-driven form engine (`service_contexts`, `service_context_scopes`, `master_feedback_fields` with typo-cleaned `field_code` + `legacy_field_name`, `context_feedback_fields` with `button_type`, `options_config` JSONB, `is_visible_to_student`, and institute/program/cohort question overrides, `evaluations`, `evaluation_responses`, and ISO 27001 physically isolated `evaluation_red_flags`; deprecated `HR` context merged into `Human Resources`).
-> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–5 (45 Core Phase-1 Platform Tables, with Dynamic Rubrics & Evaluations in its own dedicated Module 4)** first, followed by **Section 6: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
+> 9. **Clear Core vs. Additional Tables Separation:** Organized into **Modules 1–5 (47 Core Phase-1 Platform Tables, with Dynamic Rubrics & Evaluations in its own dedicated Module 4)** first, followed by **Section 6: Additional Tables (27 Legacy Backup, Retention & Phase-2 "Migrate As-Is" Tables)** at the very end so architectural overview stays clean and focused.
 
 ---
 
@@ -181,9 +181,6 @@
 | `user_id` | `UUID` | No | `UNIQUE` | `users(id) ON DELETE CASCADE` | 1-to-1 link to `users` | `candidate_boarding.user_id` |
 | `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE SET NULL` | B2B Program link (Institute is in `user_details`) | `candidate_boarding.class` |
 | `cohort_id` | `UUID` | Yes | — | `cohorts(id) ON DELETE SET NULL` | B2B Cohort batch (Null for B2C) | `candidate_boarding.cand_identifier` |
-| `custom_college_name`| `VARCHAR(255)`| Yes | — | — | Fallback string for non-B2B colleges | `candidate_boarding.institute` |
-| `custom_program_name`| `VARCHAR(150)`| Yes | — | — | Fallback string for non-B2B degrees | `candidate_boarding.class` |
-| `custom_batch_year` | `VARCHAR(50)` | Yes | — | — | Fallback graduation year for B2C | `candidate_boarding.batch` |
 | `institutional_email`| `VARCHAR(255)`| Yes | — | — | University-issued `.edu` / `.ac.in` email | `candidate_boarding.institute_email` |
 | `total_experience_months`|`INTEGER` | No | `DEFAULT 0` | — | Aggregated work experience | `total_years*12 + total_months` |
 | `bio_notes` | `TEXT` | Yes | — | — | Candidate summary notes | `candidate_boarding.other_note` |
@@ -197,7 +194,7 @@
 ---
 
 ### 2.2 `mentor_profiles`
-*Mentor-owned public profile, coaching details, ratings (`DEFAULT NULL` for new mentors), seasonal check-in status, and capacity.*
+*Mentor-owned public profile, coaching details, ratings (`DEFAULT NULL` for new mentors), and seasonal confirmation timestamp.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -208,17 +205,12 @@
 | `current_location` | `VARCHAR(150)`| Yes | — | — | Current city / region | `mentor.location` |
 | `ready_to_travel` | `BOOLEAN` | No | `DEFAULT false` | — | Offline campus session travel willingness | `mentor.ready_to_travel` |
 | `intro_video_url` | `TEXT` | Yes | — | — | Video elevator pitch URL | *New* |
-| `mentoring_skills` | `TEXT[]` | Yes | — | — | Coaching & functional skills array | `mentor.mentoring_skills` (split `\n`) |
-| `preferred_delivery_modes`|`TEXT[]` | Yes | — | — | Preferred modes (`['Video','Phone']`) | `mentor.method` (split `,`) |
 | `total_experience_years`| `NUMERIC(4,1)`| No | `DEFAULT 0.0` | — | Total industry experience in years | `mentor.total_experience` |
 | `average_rating` | `NUMERIC(3,2)`| Yes | `DEFAULT NULL` | — | Dynamically computed from `reflections` (`NULL` until rated) | `mentor.mentor_rating` |
 | `rating_count` | `INTEGER` | No | `DEFAULT 0` | — | Total candidate ratings received | *Computed* (`reflections`) |
 | `completed_sessions_count`| `INTEGER` | No | `DEFAULT 0` | — | Completed appointments counter | *Computed* (`appointments`) |
-| `max_daily_sessions` | `INTEGER` | Yes | `DEFAULT 2` | — | Daily booking throttle (`NULL` = unlimited for campus drives) | *New* |
 | `is_photo_published` | `BOOLEAN` | No | `DEFAULT true` | — | Controls public visibility of mentor photo & listing | `mentor.publish_photo` |
 | `is_linkedin_published` | `BOOLEAN` | No | `DEFAULT true` | — | Controls public visibility of mentor LinkedIn link | *New* |
-| `seasonal_status` | `VARCHAR(30)` | No | `DEFAULT 'continue' CHECK (seasonal_status IN ('continue','on_break','unavailable'))` | — | Seasonal availability check-in response | `mentor_availability_updation.mentoring` |
-| `availability_notes` | `TEXT` | Yes | — | — | Free-text seasonal availability notice (e.g. 2-week notice) | `mentor_availability_updation.availability` / `comments` |
 | `availability_confirmed_at`|`TIMESTAMPTZ`| Yes | — | — | UTC timestamp of last seasonal confirmation | `mentor_availability_updation.updated_on` |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','on_leave'))` | — | Mentor operational status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `mentor.created` / `last_updated` |
@@ -226,7 +218,7 @@
 ---
 
 ### 2.3 `mentor_admin_details`
-*Isolated 1-to-1 table for internal Ops vetting, tier classification, semantic search keywords, ranking, and suppression flags.*
+*Isolated 1-to-1 table for internal Ops vetting, tier classification, mentoring skills, seasonal availability status/notes, semantic search keywords, ranking boost, and suppression flags.*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -236,9 +228,11 @@
 | `approved_at` | `TIMESTAMPTZ` | Yes | — | — | UTC timestamp of approval | `mentor.approved_on` |
 | `approved_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | Operations admin who approved mentor | *New* |
 | `mentor_tier` | `VARCHAR(30)` | Yes | `CHECK (mentor_tier IN ('tier_1','tier_2'))` | — | Admin-assigned educational/program tier | *New* |
+| `mentoring_skills` | `TEXT[]` | Yes | — | — | Ops-curated coaching & functional skills array | `mentor.mentoring_skills` (split `\n`) |
+| `seasonal_status` | `VARCHAR(30)` | No | `DEFAULT 'continue' CHECK (seasonal_status IN ('continue','on_break','unavailable'))` | — | Seasonal availability check-in response | `mentor_availability_updation.mentoring` |
+| `availability_notes` | `TEXT` | Yes | — | — | Free-text seasonal availability notice (e.g. 2-week notice) | `mentor_availability_updation.availability` / `comments` |
 | `do_not_use` | `BOOLEAN` | No | `DEFAULT false` | — | Suppresses mentor from search due to complaints/low rating | `mentor.comments_by_admin` (`'Dont use'`) |
 | `search_keywords` | `TEXT[]` | Yes | — | — | Admin/AI-curated expertise keywords for search | `mentor.other_comments` |
-| `internal_rank_score` | `NUMERIC(8,2)`| No | `DEFAULT 0.00` | — | Cron-computed score balancing availability, Bayesian rating & volume | `mentor.ranking` |
 | `manual_rank_boost` | `NUMERIC(6,2)`| No | `DEFAULT 0.00` | — | Optional manual ranking offset by Ops | `mentor_availability_weightage.manual_weightage` |
 | `admin_comments` | `TEXT` | Yes | — | — | Confidential internal vetting notes | `mentor.comments_by_admin` |
 | `special_comments` | `TEXT` | Yes | — | — | Operational flags / special notes | `mentor.special_comments` |
@@ -260,17 +254,20 @@
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
 #### `mentor_domains`
+*Maps up to **5 primary domains** per mentor from `master_domains`, OR allows selecting **"Others"** with a free-text `custom_domain_name`.*
+
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Record ID | *New* |
 | `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE CASCADE` | Target mentor | `mentor.id` |
-| `domain_id` | `UUID` | No | — | `master_domains(id) ON DELETE RESTRICT` | Functional domain | `mentor.area_of_interest` / `secondary_*` |
-| `is_primary` | `BOOLEAN` | No | `DEFAULT false` | — | True for mentor-selected primary domain | `mentor.area_of_interest` |
+| `domain_id` | `UUID` | Yes | — | `master_domains(id) ON DELETE RESTRICT` | Functional domain (`NULL` when mentor selects "Others") | `mentor.area_of_interest` / `secondary_*` |
+| `custom_domain_name` | `VARCHAR(150)` | Yes | — | — | Free-text domain when mentor selects "Others" (`domain_id IS NULL`) | `mentor.interest_other` |
+| `is_primary` | `BOOLEAN` | No | `DEFAULT false` | — | Primary domain flag (max **5** primary domains per mentor enforced in service/trigger) | `mentor.area_of_interest` |
 | `sequence` | `INTEGER` | No | `DEFAULT 1` | — | Display sequence (1–5) | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Mapping status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
-*Constraint:* `UNIQUE (mentor_id, domain_id)`.
+*Constraint:* `UNIQUE NULLS NOT DISTINCT (mentor_id, domain_id, custom_domain_name)` and `CHECK ((domain_id IS NOT NULL AND custom_domain_name IS NULL) OR (domain_id IS NULL AND custom_domain_name IS NOT NULL))`.
 
 ---
 
@@ -289,8 +286,8 @@
 
 ---
 
-### 2.6 `services` & `mentor_services`
-*Preserves legacy integer IDs (`1=Career Conversation`, `2=Resume Review`, `3=Mock Interview`, `4=Internship Mentoring`) using `SMALLINT`.*
+### 2.6 `services`, `service_pricing` & `mentor_services`
+*Preserves legacy integer IDs (`1=Career Conversation`, `2=Resume Review`, `3=Mock Interview`, `4=Internship Mentoring`) using `SMALLINT`. Pricing is maintained independently in `service_pricing`, linked solely to `services`.*
 
 #### `services`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -298,10 +295,23 @@
 | `id` | `SMALLINT` | No | `PRIMARY KEY` | — | Preserved legacy ID (`1`, `2`, `3`, `4`) | `wp_ea_services.id` |
 | `service_code` | `VARCHAR(50)` | No | `UNIQUE` | — | `CC`, `RR`, `MI`, `IM` | *New* |
 | `service_name` | `VARCHAR(150)` | No | — | — | Service display title | `wp_ea_services.name` |
-| `duration_minutes`| `INTEGER` | No | `DEFAULT 60` | — | Default session duration | `wp_ea_services.duration` |
-| `default_price` | `NUMERIC(10,2)`| No | `DEFAULT 0.00` | — | Base catalog price | `wp_ea_services.price` |
 | `sequence` | `INTEGER` | No | `DEFAULT 0` | — | UI sort order | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','retired'))` | — | Catalog status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+#### `service_pricing`
+*Standalone pricing catalog linked strictly to `services(id)` (no FKs to users, mentors, or appointments).*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Pricing rule ID | *New* |
+| `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE RESTRICT` | Service type (`1..4`) | `wp_ea_services.id` |
+| `duration_minutes` | `INTEGER` | No | `DEFAULT 60 CHECK (duration_minutes > 0)` | — | Standard duration for this pricing tier | `wp_ea_services.duration` |
+| `price` | `NUMERIC(10,2)` | No | `DEFAULT 0.00 CHECK (price >= 0)` | — | Catalog price | `wp_ea_services.price` |
+| `currency` | `VARCHAR(10)` | No | `DEFAULT 'INR'` | — | Currency code (`INR`, `USD`) | *New* |
+| `effective_from` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | UTC validity start | *New* |
+| `effective_to` | `TIMESTAMPTZ` | Yes | — | — | UTC validity end (`NULL` = currently active) | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','archived'))` | — | Pricing status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
 #### `mentor_services`
@@ -310,7 +320,6 @@
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Record ID | *New* |
 | `mentor_id` | `UUID` | No | — | `mentor_profiles(id) ON DELETE CASCADE` | Target mentor profile | `mentor.id` |
 | `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE RESTRICT` | Enabled service (`1..4`) | `mentor.services` (split) |
-| `custom_price` | `NUMERIC(10,2)`| Yes | — | — | Optional mentor price override | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','paused','disabled'))` | — | Mapping status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
 
@@ -353,7 +362,6 @@
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Record identifier | `user_designation.id` / `mentor_exp.id` |
 | `user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Associated user identity | `user_designation.user_id` |
 | `company_name` | `VARCHAR(255)` | No | — | — | Employer corporate name (prefer cleaned) | `cleaned_company` / `company` |
-| `company_alias` | `VARCHAR(255)` | Yes | — | — | Normalized company name for graph | `user_designation.company_alias` |
 | `designation` | `VARCHAR(255)` | No | — | — | Job title (prefer cleaned) | `cleaned_position` / `position` |
 | `industry` | `VARCHAR(150)` | Yes | — | — | Industry domain label | `user_designation.ic1` |
 | `ic_igc_code_id` | `UUID` | Yes | — | `master_ic_igc_codes(id) ON DELETE SET NULL` | Linked IC/IGC taxonomy for semantic search | `user_designation.ic1` / `igc1` |
@@ -376,7 +384,6 @@
 | `field_of_study` | `VARCHAR(200)` | Yes | — | — | Major / specialization | *New* |
 | `start_year` | `INTEGER` | Yes | — | — | Starting academic year (`0` converted to `NULL`) | `user_education.start` |
 | `end_year` | `INTEGER` | Yes | — | — | Completion academic year (`0` converted to `NULL`) | `user_education.end` |
-| `grade_or_gpa` | `VARCHAR(50)` | Yes | — | — | CGPA or percentage | *New* |
 | `sequence` | `INTEGER` | No | `DEFAULT 1` | — | Display sequence | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive'))` | — | Record status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
@@ -469,9 +476,8 @@
 | `legacy_id` | `BIGINT` | Yes | `UNIQUE` | — | Traceability to MySQL PK | `wp_ea_appointments.id` |
 | `session_type` | `VARCHAR(30)` | No | `DEFAULT 'one_to_one' CHECK (session_type IN ('one_to_one','group_webinar','campus_workshop'))` | — | 1:1 vs group/cohort session | *New* / `one_to_many_sessions` |
 | `session_title` | `VARCHAR(255)`| Yes | — | — | Topic/title for group sessions (`"IIMB EPGP Kickoff"`) | `one_to_many_sessions.remarks` |
-| `max_attendees` | `INTEGER` | No | `DEFAULT 1` | — | Capacity (1 for 1:1, 30–100+ for group) | *New* |
 | `mentee_user_id` | `UUID` | Yes | — | `users(id) ON DELETE RESTRICT` | Candidate in 1:1 session (`NULL` for `group_webinar`) | `candidate_boarding.user_id` |
-| `mentor_user_id` | `UUID` | No | — | `users(id) ON DELETE RESTRICT` | Mentor conducting session | `mentor.user_id` |
+| `mentor_user_id` | `UUID` | Yes | — | `users(id) ON DELETE RESTRICT` | Mentor conducting 1:1 session (`NULL` or primary host when multi-mentor via `appointment_mentors`) | `mentor.user_id` |
 | `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE RESTRICT` | Service booked (`1..4`) | `wp_ea_appointments.service` |
 | `context_id` | `UUID` | Yes | — | `service_contexts(id) ON DELETE SET NULL` | Evaluation rubric context | `mock_interview_context.id` |
 | `context_description`| `TEXT` | Yes | — | — | Booking context description | `wp_ea_fields` (`field_id=10/11`) |
@@ -481,7 +487,6 @@
 | `session_start` | `TIMESTAMPTZ` | No | — | — | Session start datetime (UTC) | `date` + `start` (IST → UTC) |
 | `session_end` | `TIMESTAMPTZ` | No | — | — | Session end datetime (UTC) | `date` + `end` (IST → UTC) |
 | `duration_minutes`| `INTEGER` | No | — | — | Booked duration in minutes | `app_duration_in_minutes` |
-| `session_number` | `INTEGER` | No | `DEFAULT 1` | — | Sequence in multi-call engagement | `wp_ea_appointments.session` |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (status IN ('pending','confirmed','completed','cancelled','no_show','rescheduled'))` | — | Operational appointment state | `wp_ea_appointments.status` |
 | `delivery_mode` | `VARCHAR(20)` | No | `DEFAULT 'online' CHECK (delivery_mode IN ('online','phone','offline'))` | — | Session delivery channel | `interview_type` |
 | `meeting_url` | `TEXT` | Yes | — | — | Google Meet / video link | `hangouts.hangouts_link` |
@@ -493,7 +498,21 @@
 
 ---
 
-### 3.2 `appointment_attendees`
+### 3.2 `appointment_mentors`
+*Multi-mentor assignment table enabling 1-to-many group webinars and campus workshops to have more than 1 mentor (`UNIQUE (appointment_id, mentor_user_id)`).*
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Assignment ID | *New* |
+| `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Target session | `one_to_many_sessions.id` |
+| `mentor_user_id` | `UUID` | No | — | `users(id) ON DELETE RESTRICT` | Assigned mentor / co-host | `one_to_many_sessions.mentor_id` |
+| `is_primary` | `BOOLEAN` | No | `DEFAULT false` | — | Marks lead host mentor | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','removed'))` | — | Assignment status | *New* |
+| `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
+
+---
+
+### 3.3 `appointment_attendees`
 *Multi-student roster for group masterclasses and cohort webinars (`UNIQUE (appointment_id, mentee_user_id)`).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -506,18 +525,16 @@
 
 ---
 
-### 3.3 `chat_threads` & 3.4 `chat_messages`
+### 3.4 `chat_threads` & 3.5 `chat_messages`
 
 #### `chat_threads`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique thread ID | *New* |
-| `thread_type` | `VARCHAR(30)` | No | `CHECK (thread_type IN ('appointment','direct_dm'))` | — | Operational session chat vs Freemium DM | *New* |
+| `thread_type` | `VARCHAR(30)` | No | `CHECK (thread_type IN ('appointment','direct_dm'))` | — | Operational session chat vs Direct DM | *New* |
 | `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE CASCADE` | Linked appointment (when operational) | `appointment_notes.app_id` |
 | `mentee_user_id` | `UUID` | Yes | — | `users(id) ON DELETE CASCADE` | Mentee participant (Nullable for group session chat) | `appointment_notes.from` |
 | `mentor_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Mentor participant | `appointment_notes.to` |
-| `is_paid` | `BOOLEAN` | No | `DEFAULT false` | — | Paid DM unlock switch | *New* |
-| `free_responses_left`|`INTEGER`| No | `DEFAULT 1` | — | Freemium Paywall counter | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'open' CHECK (status IN ('open','locked','archived'))` | — | Thread state | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | `appointment_notes.send_date` |
 
@@ -536,7 +553,7 @@
 
 ---
 
-### 3.5 `appointment_files`
+### 3.6 `appointment_files`
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | File record ID | `appointment_files.id` |
@@ -553,7 +570,7 @@
 
 ---
 
-### 3.6 `reflections`
+### 3.7 `reflections`
 *Candidate feedback on 1:1 and group sessions (includes merged `reflection_all` data; `UNIQUE (appointment_id, mentee_user_id)`).*
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key / Target | Purpose & Business Logic | Legacy MySQL Source |
@@ -585,7 +602,6 @@
 | `context_name` | `VARCHAR(150)`| No | — | — | Display title (`Context Name` in rubric sheet) | `mock_interview_context.context` / `feedback_fields.context` |
 | `description` | `TEXT` | Yes | — | — | Optional context guidance | *New* |
 | `is_global` | `BOOLEAN` | No | `DEFAULT true` | — | `true` = available to all B2C & B2B; `false` = restricted via `service_context_scopes` | *New* |
-| `enable_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Dynamically toggles Red Flag checkbox + private comment box at bottom of form | Sheet `red_flag` rows |
 | `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Dropdown display order | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','inactive','archived'))` | — | Context lifecycle status | *New* |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | `UUID` / `TIMESTAMPTZ` | — | Auto-managed UTC | `users(id) ON DELETE SET NULL` | Standard audit columns | *New* |
@@ -1242,6 +1258,7 @@ erDiagram
     master_domains ||--o{ mentor_domains : "categorizes"
     mentor_profiles ||--o{ mentor_domains : "specializes_in"
     services ||--o{ mentor_services : "configures"
+    services ||--o{ service_pricing : "prices"
     mentor_profiles ||--o{ mentor_services : "offers"
     mentor_profiles ||--o{ mentor_availability_rules : "publishes_ist_slots"
 
@@ -1252,6 +1269,8 @@ erDiagram
     users ||--o{ appointments : "mentee_1on1"
     users ||--o{ appointments : "mentor_conducts"
     institutes ||--o{ appointments : "sponsors"
+    appointments ||--o{ appointment_mentors : "assigns_mentors"
+    users ||--o{ appointment_mentors : "co_hosts_group"
     appointments ||--o{ appointment_attendees : "enrolls_group"
     users ||--o{ appointment_attendees : "attends_group"
     appointments ||--o| chat_threads : "operational_session"

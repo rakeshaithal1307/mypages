@@ -2,7 +2,7 @@
 ### Semantic Column Mismatches, Unmapped Fields & ETL Cleanup Findings for Team Review
 
 > [!IMPORTANT]
-> **Purpose of This Document:** Before modifying the v3.0 PostgreSQL schema ([gci_database_architecture_v3_detailed.md](file:///C:/Users/admin/.gemini/antigravity/brain/dc857edc-1c48-4ddb-a24a-06f0969d09ab/gci_database_architecture_v3_detailed.md)), this report documents every case where legacy MySQL column names do **not** match their actual meaning or data format in `GCI DB` (`d:\GCI\Old Code Base\GCI DB`) and the Flutter / Next.js codebases (`d:\GCI\Old Code Base\gocrackit-gocrackit-67be1c758102`).
+> **Purpose of This Document:** Before modifying the v3.0 PostgreSQL schema ([gci_database_architecture_v3_detailed.md](file:///C:/Users/admin/.gemini/antigravity/brain/643b5601-e245-4228-95fa-2e79a491db2a/gci_database_architecture_v3_detailed.md)), this report documents every case where legacy MySQL column names do **not** match their actual meaning or data format in `GCI DB` (`d:\GCI\Old Code Base\GCI DB`) and the Flutter / Next.js codebases (`d:\GCI\Old Code Base\gocrackit-gocrackit-67be1c758102`).
 
 ---
 

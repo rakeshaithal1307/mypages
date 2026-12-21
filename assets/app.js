@@ -33,8 +33,8 @@
   const DIAGRAMS = [
     {
       id: 'core',
-      label: 'Core Scope Blueprint (45 Tables)',
-      title: 'Core Phase-1 Platform Blueprint — Modules 1 to 5 Only (45 Tables)',
+      label: 'Core Scope Blueprint (47 Tables)',
+      title: 'Core Phase-1 Platform Blueprint — Modules 1 to 5 Only (47 Tables)',
       code: `erDiagram
     users ||--o| user_details : "has_profile_details"
     users ||--o| user_account_statuses : "current_status"
@@ -55,6 +55,7 @@
     master_domains ||--o{ mentor_domains : "categorizes"
     mentor_profiles ||--o{ mentor_domains : "specializes_in"
     services ||--o{ mentor_services : "configures"
+    services ||--o{ service_pricing : "prices"
     mentor_profiles ||--o{ mentor_services : "offers"
     mentor_badges ||--o{ mentor_badges_assigned : "awarded_as"
     mentor_profiles ||--o{ mentor_badges_assigned : "earns"
@@ -75,6 +76,7 @@
     services ||--o{ appointments : "books"
     service_contexts ||--o{ appointments : "contextualizes"
     users ||--o{ appointments : "mentee_or_mentor"
+    appointments ||--o{ appointment_mentors : "assigns_mentors"
     appointments ||--o{ appointment_attendees : "group_roster"
     appointments ||--o| chat_threads : "session_chat"
     chat_threads ||--o{ chat_messages : "contains"
@@ -116,7 +118,7 @@
     {
       id: 'm2',
       label: 'M2: Profiles, Vetting & Availability',
-      title: 'Module 2 — Profiles, Internal Admin Vetting, Taxonomies, Badges, IST Availability & Resumes (16 Tables)',
+      title: 'Module 2 — Profiles, Internal Admin Vetting, Taxonomies, Pricing, Badges, IST Availability & Resumes (17 Tables)',
       code: `erDiagram
     users ||--o| mentee_profiles : "mentee_identity"
     master_programs ||--o{ mentee_profiles : "enrolls"
@@ -124,7 +126,8 @@
     users ||--o| mentor_profiles : "mentor_identity"
     mentor_profiles ||--o| mentor_admin_details : "isolated_ops_vetting"
     master_domains ||--o{ mentor_domains : "categorizes"
-    mentor_profiles ||--o{ mentor_domains : "specializes_in (1-5)"
+    mentor_profiles ||--o{ mentor_domains : "specializes_in (max 5 + Others)"
+    services ||--o{ service_pricing : "standalone_pricing (SMALLINT 1..4)"
     services ||--o{ mentor_services : "configures (SMALLINT 1..4)"
     mentor_profiles ||--o{ mentor_services : "offers"
     mentor_badges ||--o{ mentor_badges_assigned : "awarded_as"
@@ -141,15 +144,17 @@
     {
       id: 'm3',
       label: 'M3: Appointments, Chat & Reflections',
-      title: 'Module 3 — Appointments (1:1 & Group), Dual-Mode Chat, Files & Reflections (6 Tables)',
+      title: 'Module 3 — Appointments (1:1 & Multi-Mentor Group), Chat, Files & Reflections (7 Tables)',
       code: `erDiagram
     services ||--o{ appointments : "books (SMALLINT)"
     service_contexts ||--o{ appointments : "contextualizes"
     users ||--o{ appointments : "mentee_or_mentor"
+    appointments ||--o{ appointment_mentors : "multi_mentor_group_hosts"
+    users ||--o{ appointment_mentors : "co_hosts"
     appointments ||--o{ appointment_attendees : "group_webinar_roster"
     users ||--o{ appointment_attendees : "attends"
     appointments ||--o| chat_threads : "session_chat"
-    users ||--o{ chat_threads : "freemium_direct_dm"
+    users ||--o{ chat_threads : "direct_dm"
     chat_threads ||--o{ chat_messages : "messages"
     appointments ||--o{ appointment_files : "resume_versions"
     appointments ||--o{ reflections : "candidate_review"`
@@ -228,8 +233,8 @@
     },
     {
       id: 'master',
-      label: 'Full 72-Table Blueprint',
-      title: 'Complete End-to-End Entity Relationship Blueprint Including Additional Tables (72 Tables)',
+      label: 'Full 74-Table Blueprint',
+      title: 'Complete End-to-End Entity Relationship Blueprint Including Additional Tables (74 Tables)',
       code: DATA.masterMermaid
     }
   ];

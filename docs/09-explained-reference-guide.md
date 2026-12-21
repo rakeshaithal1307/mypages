@@ -3,7 +3,7 @@
 
 > [!NOTE]
 > **How to Read This Document:**
-> This guide complements the technical DDL specification ([gci_database_architecture_v4_detailed.md](file:///C:/Users/admin/.gemini/antigravity/brain/dc857edc-1c48-4ddb-a24a-06f0969d09ab/gci_database_architecture_v4_detailed.md)). For every table, it explains **why the table exists** in the new architecture and **what every column stores**.
+> This guide complements the technical DDL specification ([gci_database_architecture_v4_detailed.md](file:///C:/Users/admin/.gemini/antigravity/brain/643b5601-e245-4228-95fa-2e79a491db2a/gci_database_architecture_v4_detailed.md)). For every table, it explains **why the table exists** in the new architecture and **what every column stores**.
 
 ---
 
@@ -114,15 +114,12 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 ## Module 2: Profiles, Internal Vetting, Taxonomies, Badges & Availability
 
 ### 2.1 `mentee_profiles`
-* **Why it exists:** Holds candidate-specific onboarding data, academic links, storage quotas, and expectations separately from `users`. Supports both B2B students (linked to `program_id`/`cohort_id`) and B2C freshers (using fallback custom text fields so unlisted colleges don't pollute `institutes`).
+* **Why it exists:** Holds candidate-specific onboarding data, B2B academic links, storage quotas, and expectations separately from `users`.
 * **Columns:**
   * `id`: Unique `UUID` primary key.
   * `user_id`: 1-to-1 foreign key to `users(id)`.
   * `program_id`: Foreign key to `master_programs(id)` for B2B students (`NULL` for B2C).
   * `cohort_id`: Foreign key to `cohorts(id)` for B2B students (`NULL` for B2C).
-  * `custom_college_name`: Free-text college name for B2C/unlisted colleges.
-  * `custom_program_name`: Free-text degree/program for B2C students.
-  * `custom_batch_year`: Free-text graduation year for B2C students.
   * `institutional_email`: Student's official `.edu` / `.ac.in` campus email.
   * `total_experience_months`: Aggregated total months of work experience.
   * `bio_notes`: Candidate background summary.
@@ -133,7 +130,7 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `status`: `active`, `graduated`, `suspended`, or `inactive`.
 
 ### 2.2 `mentor_profiles`
-* **Why it exists:** Holds all mentor-owned and public-facing profile information, coaching skills, calculated ratings, daily capacity limits, and seasonal availability check-ins. Admin-only fields are separated into `mentor_admin_details` for strict security isolation.
+* **Why it exists:** Holds all mentor-owned and public-facing profile information, calculated ratings, and seasonal confirmation timestamp. Admin-only fields (including `mentoring_skills`, `seasonal_status`, and `availability_notes`) are separated into `mentor_admin_details` for strict security isolation.
 * **Columns:**
   * `id`: Unique `UUID` primary key.
   * `user_id`: 1-to-1 foreign key to `users(id)`.
@@ -142,22 +139,17 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `current_location`: City/metro region (from `mentor.location`).
   * `ready_to_travel`: Indicates willingness to travel for offline campus drives.
   * `intro_video_url`: Link to the mentor's short video introduction.
-  * `mentoring_skills`: Array of coaching/functional skill tags (`TEXT[]`).
-  * `preferred_delivery_modes`: Array of preferred session modes (`['Video', 'Phone']`).
   * `total_experience_years`: Total industry work experience in years.
   * `average_rating`: Dynamically computed average score from `reflections` (`DEFAULT NULL` for new mentors until they receive ratings).
   * `rating_count`: Total number of candidate ratings received.
   * `completed_sessions_count`: Total completed sessions (computed from `appointments`).
-  * `max_daily_sessions`: Booking throttle limiting sessions per day (`DEFAULT 2`; `NULL` = unlimited for campus events).
   * `is_photo_published`: Consent toggle controlling whether the mentor's photo and profile appear publicly.
   * `is_linkedin_published`: Consent toggle controlling whether the mentor's LinkedIn link appears publicly.
-  * `seasonal_status`: Mentor's seasonal check-in response (`continue`, `on_break`, `unavailable` — merged from `mentor_availability_updation`).
-  * `availability_notes`: Free-text seasonal availability notice (e.g., *"Minimum 2-week notice"*).
   * `availability_confirmed_at`: UTC timestamp of the mentor's last seasonal confirmation.
   * `status`: `active`, `inactive`, or `on_leave`.
 
 ### 2.3 `mentor_admin_details`
-* **Why it exists:** Physically isolates confidential Ops/Admin vetting data from `mentor_profiles` so public or mentor-facing APIs can never accidentally expose internal comments, `do_not_use` flags, or `tier_1`/`tier_2` labels.
+* **Why it exists:** Physically isolates confidential Ops/Admin vetting data, Ops-curated mentoring skills, seasonal availability status/notes, `do_not_use` flags, and `tier_1`/`tier_2` labels from `mentor_profiles`.
 * **Columns:**
   * `id`: Unique `UUID` primary key.
   * `mentor_id`: 1-to-1 foreign key to `mentor_profiles(id)`.
@@ -165,17 +157,19 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `approved_at`: UTC timestamp when the mentor was approved.
   * `approved_by`: `users.id` of the Ops admin who approved the mentor.
   * `mentor_tier`: Admin-assigned category (`tier_1`, `tier_2`) based on educational/career background.
+  * `mentoring_skills`: Ops-curated array of coaching/functional skill tags (`TEXT[]`).
+  * `seasonal_status`: Mentor's seasonal check-in response (`continue`, `on_break`, `unavailable` — merged from `mentor_availability_updation`).
+  * `availability_notes`: Free-text seasonal availability notice (e.g., *"Minimum 2-week notice"*).
   * `do_not_use`: Internal suppression flag hiding mentors with complaints or low ratings from search results regardless of active status.
   * `search_keywords`: Array of admin/AI-curated expertise keywords used for mentor search.
-  * `internal_rank_score`: Cron-computed ranking score balancing open availability, Bayesian rating, and session volume.
   * `manual_rank_boost`: Optional numeric offset applied by Ops to override ranking order.
   * `admin_comments`: Internal vetting and interview notes.
   * `special_comments`: Additional operational flags or instructions.
 
 ### 2.4 `master_domains` & `mentor_domains`
-* **Why they exist:** Replaces comma-separated strings (`mentor.area_of_interest`) with a normalized catalog (`master_domains`) and junction table (`mentor_domains`) so mentors can be cleanly filtered and capped at 1–5 domains.
+* **Why they exist:** Replaces comma-separated strings (`mentor.area_of_interest`) with a normalized catalog (`master_domains`) and junction table (`mentor_domains`). Supports up to **5 primary domains** per mentor plus an **"Others"** free-text option (`custom_domain_name` when `domain_id` is `NULL`).
 * **Columns (`master_domains`):** `id`, `domain_name` (unique, e.g., `Consulting`, `Product Management`), `description`, `sequence`, `status`.
-* **Columns (`mentor_domains`):** `id`, `mentor_id` (FK to `mentor_profiles`), `domain_id` (FK to `master_domains`, `UNIQUE (mentor_id, domain_id)`), `is_primary` (marks the mentor's primary domain vs. admin-added secondary domains), `sequence` (1–5), `status`.
+* **Columns (`mentor_domains`):** `id`, `mentor_id` (FK to `mentor_profiles`), `domain_id` (nullable FK to `master_domains`), `custom_domain_name` (free-text domain when mentor selects "Others"), `is_primary` (max 5 primary domains per mentor), `sequence` (1–5), `status` (`UNIQUE NULLS NOT DISTINCT (mentor_id, domain_id, custom_domain_name)`).
 
 ### 2.5 `master_ic_igc_codes`
 * **Why it exists:** Retains the canonical Industry Classification (`IC`) and Industry Group Classification (`IGC`) taxonomy used for mentor semantic / cosine similarity search (`master_industry` was consolidated into this table).
@@ -187,10 +181,11 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `igc_description`: Human-readable sector description (`Finance Sector`, `Aviation Sector`).
   * `status`: `active`, `inactive`, or `deprecated`.
 
-### 2.6 `services` & `mentor_services`
-* **Why they exist:** `services` is the master catalog of mentorship offerings. Its primary key is `SMALLINT` to preserve exact legacy IDs (`1 = Career Conversations`, `2 = Resume Reviews`, `3 = Mock Interviews`, `4 = Internship Mentoring`). `mentor_services` maps which services each mentor offers.
-* **Columns (`services`):** `id` (`SMALLINT` `1..4`), `service_code` (`CC`, `RR`, `MI`, `IM`), `service_name`, `duration_minutes`, `default_price`, `sequence`, `status`.
-* **Columns (`mentor_services`):** `id`, `mentor_id` (FK), `service_id` (`SMALLINT` FK, `UNIQUE (mentor_id, service_id)`), `custom_price` (optional override), `status`.
+### 2.6 `services`, `service_pricing` & `mentor_services`
+* **Why they exist:** `services` is the master catalog of mentorship offerings using `SMALLINT` primary keys (`1 = Career Conversations`, `2 = Resume Reviews`, `3 = Mock Interviews`, `4 = Internship Mentoring`). `service_pricing` maintains pricing independently (linked strictly to `services`), and `mentor_services` maps which services each mentor offers.
+* **Columns (`services`):** `id` (`SMALLINT` `1..4`), `service_code` (`CC`, `RR`, `MI`, `IM`), `service_name`, `sequence`, `status`.
+* **Columns (`service_pricing`):** `id`, `service_id` (`SMALLINT` FK to `services` — only FK), `duration_minutes`, `price`, `currency`, `effective_from`, `effective_to`, `status`.
+* **Columns (`mentor_services`):** `id`, `mentor_id` (FK), `service_id` (`SMALLINT` FK, `UNIQUE (mentor_id, service_id)`), `status`.
 
 ### 2.7 `mentor_badges` & `mentor_badges_assigned`
 * **Why they exist:** Tracks milestone badges (e.g., `25 Sessions Completed`, `50 Sessions Completed`, `Mentor of the Month`) awarded automatically via cron or manually by Ops.
@@ -202,7 +197,6 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 * **Columns (`work_experiences`):**
   * `id`, `user_id` (FK to `users`).
   * `company_name`: Cleaned company name.
-  * `company_alias`: Normalized canonical company brand for Memgraph graph matching.
   * `designation`: Cleaned job title.
   * `industry`: Industry text label.
   * `ic_igc_code_id`: Foreign key to `master_ic_igc_codes(id)` for semantic search.
@@ -213,7 +207,7 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `description`: Role responsibilities and achievements.
   * `sequence`, `status`.
 * **Columns (`educations`):**
-  * `id`, `user_id` (FK), `institution_name`, `degree_name`, `field_of_study`, `start_year` (`INTEGER`, nullable), `end_year` (`INTEGER`, nullable), `grade_or_gpa`, `sequence`, `status`.
+  * `id`, `user_id` (FK), `institution_name`, `degree_name`, `field_of_study`, `start_year` (`INTEGER`, nullable), `end_year` (`INTEGER`, nullable), `sequence`, `status`.
 
 ### 2.9 `career_transitions` & `profile_other_details`
 * **Why they exist:** `career_transitions` captures "X-to-Y" career pivots (`from_role`/`from_industry` → `to_role`/`domain_id`/`target_companies`) for Memgraph recommendations and fresher targeting. `profile_other_details` stores certificates, projects, publications, and awards in one flexible table.
@@ -239,9 +233,8 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `legacy_id`: Historical MySQL ID for traceability.
   * `session_type`: `one_to_one`, `group_webinar`, or `campus_workshop`.
   * `session_title`: Title/topic for group webinars (e.g., `"IIMB EPGP Kickoff"`).
-  * `max_attendees`: Seat capacity (`1` for 1:1, `30–100+` for group sessions).
   * `mentee_user_id`: Candidate in a 1:1 session (`NULL` for group sessions; attendees live in `appointment_attendees`).
-  * `mentor_user_id`: Mentor conducting the session.
+  * `mentor_user_id`: Mentor conducting a 1:1 session (`NULL` or primary host when multiple mentors are assigned via `appointment_mentors`).
   * `service_id`: `SMALLINT` FK to `services(id)`.
   * `context_id`: FK to `service_contexts(id)`.
   * `context_description`: Pre-session topic/context submitted at booking (`wp_ea_fields`).
@@ -249,7 +242,6 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `institute_id` & `cohort_id`: Sponsoring B2B institute/cohort (resolved via `cohort_code`).
   * `session_start` & `session_end`: Exact session start/end datetimes stored in **UTC (`TIMESTAMPTZ`)**.
   * `duration_minutes`: Length of session in minutes.
-  * `session_number`: Sequence number in multi-session engagements.
   * `status`: `pending`, `confirmed`, `completed`, `cancelled`, `no_show`, or `rescheduled`.
   * `delivery_mode`: `online`, `phone`, or `offline`.
   * `meeting_url`: Google Meet / video conference link (`hangouts.hangouts_link`).
@@ -258,20 +250,24 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `payment_status`: `unpaid`, `paid`, `waived`, or `institutional_invoice`.
   * `is_feedback_suppressed`: Ops switch to withhold evaluation visibility (`admin_closed_feedback`).
 
-### 3.2 `appointment_attendees`
+### 3.2 `appointment_mentors`
+* **Why it exists:** Allows 1-to-many group webinars and campus workshops to have **more than 1 mentor** (`UNIQUE (appointment_id, mentor_user_id)`).
+* **Columns:** `id`, `appointment_id` (FK), `mentor_user_id` (FK), `is_primary` (marks lead host), `status` (`active`, `removed`).
+
+### 3.3 `appointment_attendees`
 * **Why it exists:** Tracks student registrations and attendance for group webinars and cohort masterclasses (`UNIQUE (appointment_id, mentee_user_id)`).
 * **Columns:** `id`, `appointment_id` (FK), `mentee_user_id` (FK), `attendance_status` (`registered`, `attended`, `absent`, `cancelled`). `created_at` tracks registration time.
 
-### 3.3 `chat_threads` & 3.4 `chat_messages`
-* **Why they exist:** Dual-mode messaging engine supporting both operational session chats (`thread_type = 'appointment'`) and Freemium Mentor Direct Messages (`thread_type = 'direct_dm'`).
-* **Columns (`chat_threads`):** `id`, `thread_type`, `appointment_id` (nullable FK), `mentee_user_id` (nullable FK for group Q&A), `mentor_user_id` (FK), `is_paid`, `free_responses_left` (Freemium 1-free-reply gate), `status` (`open`, `locked`, `archived`).
+### 3.4 `chat_threads` & 3.5 `chat_messages`
+* **Why they exist:** Dual-mode messaging engine supporting both operational session chats (`thread_type = 'appointment'`) and Direct Messages (`thread_type = 'direct_dm'`).
+* **Columns (`chat_threads`):** `id`, `thread_type`, `appointment_id` (nullable FK), `mentee_user_id` (nullable FK for group Q&A), `mentor_user_id` (FK), `status` (`open`, `locked`, `archived`).
 * **Columns (`chat_messages`):** `id`, `thread_id` (FK), `sender_user_id` (FK), `message_text`, `attachment_url`, `is_read`, `read_at` (UTC), `status` (`active`, `deleted`).
 
-### 3.5 `appointment_files`
+### 3.6 `appointment_files`
 * **Why it exists:** Versioned document vault for candidate resumes, job descriptions, and mentor-revised resume uploads (`appointment_files` + `appointment_files_revised`).
 * **Columns:** `id`, `appointment_id` (FK), `mentee_resume_id` (nullable FK to `mentee_resumes` when attaching a saved profile resume), `file_type` (`initial_resume`, `revised_resume`, `jd`, `case_file`), `original_filename`, `s3_key`, `version_number`, `mentor_approved` (sign-off flag), `uploaded_by` (nullable FK for legacy 2018 rows), `status`.
 
-### 3.6 `reflections`
+### 3.7 `reflections`
 * **Why it exists:** Captures candidate ratings and takeaways on 1:1 and group sessions (merging `reflection` + `reflection_all` + `one_to_many_feedbacks`, keyed by `UNIQUE (appointment_id, mentee_user_id)`).
 * **Columns:** `id`, `appointment_id` (FK), `mentee_user_id` (FK), `helpfulness_score` (1–5), `mentor_rating` (1–5), `mentee_action_items`, `learnings`, `what_could_improve`, `is_testimonial_allowed`, `status`.
 
@@ -281,7 +277,7 @@ Because `audit_logs` was removed per team review, **every table** in the databas
 
 ### 4.1 `service_contexts`
 * **Why it exists:** Defines selectable interview/mentorship rubric specializations per service (e.g., `Product Management`, `Management Consulting`, `Resume Based`, `Human Resources`—with legacy `HR` merged into `Human Resources`, and `Internship Mentoring - 1st/2nd/3rd session`). Supports both global platform contexts (`is_global = true`) and custom contexts restricted to specific institutes/programs via `service_context_scopes`.
-* **Columns:** `id`, `service_id` (`SMALLINT` FK to `services`), `context_code` (unique slug), `context_name` (display title), `description`, `is_global` (`true` = all B2C & B2B; `false` = scoped), `enable_red_flag` (toggles Red Flag section on the evaluation form), `sequence`, `status` (`active`, `draft`, `inactive`, `archived`).
+* **Columns:** `id`, `service_id` (`SMALLINT` FK to `services`), `context_code` (unique slug), `context_name` (display title), `description`, `is_global` (`true` = all B2C & B2B; `false` = scoped), `sequence`, `status` (`active`, `draft`, `inactive`, `archived`). *(Red flags are enabled by default for all contexts.)*
 
 ### 4.2 `service_context_scopes`
 * **Why it exists:** Allows a custom non-global context (`is_global = false`) to be shared across **multiple specific institutes**, or narrowed down to a specific academic **program** (`EPGP`, `PGP`, `HRM`) or yearly **cohort** without duplicating the context.

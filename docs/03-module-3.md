@@ -12,9 +12,8 @@
 | `legacy_id` | `BIGINT` | Yes | `UNIQUE` | — | Traceability to MySQL PK | `wp_ea_appointments.id` |
 | `session_type` | `VARCHAR(30)` | No | `DEFAULT 'one_to_one' CHECK (session_type IN ('one_to_one','group_webinar','campus_workshop'))` | — | 1:1 vs group/cohort session | *New* / one_to_many_sessions |
 | `session_title` | `VARCHAR(255)` | Yes | — | — | Topic/title for group sessions ("IIMB EPGP Kickoff") | `one_to_many_sessions.remarks` |
-| `max_attendees` | `INTEGER` | No | `DEFAULT 1` | — | Capacity (1 for 1:1, 30–100+ for group) | *New* |
 | `mentee_user_id` | `UUID` | Yes | — | `users(id) ON DELETE RESTRICT` | Candidate in 1:1 session (NULL for group_webinar) | `candidate_boarding.user_id` |
-| `mentor_user_id` | `UUID` | No | — | `users(id) ON DELETE RESTRICT` | Mentor conducting session | `mentor.user_id` |
+| `mentor_user_id` | `UUID` | Yes | — | `users(id) ON DELETE RESTRICT` | Mentor conducting 1:1 session (NULL or primary host when multi-mentor via appointment_mentors) | `mentor.user_id` |
 | `service_id` | `SMALLINT` | No | — | `services(id) ON DELETE RESTRICT` | Service booked (1..4) | `wp_ea_appointments.service` |
 | `context_id` | `UUID` | Yes | — | `service_contexts(id) ON DELETE SET NULL` | Evaluation rubric context | `mock_interview_context.id` |
 | `context_description` | `TEXT` | Yes | — | — | Booking context description | `wp_ea_fields (field_id=10/11)` |
@@ -24,7 +23,6 @@
 | `session_start` | `TIMESTAMPTZ` | No | — | — | Session start datetime (UTC) | `date + start (IST → UTC)` |
 | `session_end` | `TIMESTAMPTZ` | No | — | — | Session end datetime (UTC) | `date + end (IST → UTC)` |
 | `duration_minutes` | `INTEGER` | No | — | — | Booked duration in minutes | `app_duration_in_minutes` |
-| `session_number` | `INTEGER` | No | `DEFAULT 1` | — | Sequence in multi-call engagement | `wp_ea_appointments.session` |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (status IN ('pending','confirmed','completed','cancelled','no_show','rescheduled'))` | — | Operational appointment state | `wp_ea_appointments.status` |
 | `delivery_mode` | `VARCHAR(20)` | No | `DEFAULT 'online' CHECK (delivery_mode IN ('online','phone','offline'))` | — | Session delivery channel | `interview_type` |
 | `meeting_url` | `TEXT` | Yes | — | — | Google Meet / video link | `hangouts.hangouts_link` |
@@ -39,7 +37,25 @@
 
 ---
 
-## 3.2 `appointment_attendees`
+## 3.2 `appointment_mentors`
+
+**Why This Table Exists:** Multi-mentor assignment table enabling 1-to-many group webinars and campus workshops to have more than 1 mentor (UNIQUE (appointment_id, mentor_user_id)).
+
+| Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
+| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Assignment ID | *New* |
+| `appointment_id` | `UUID` | No | — | `appointments(id) ON DELETE CASCADE` | Target session | `one_to_many_sessions.id` |
+| `mentor_user_id` | `UUID` | No | — | `users(id) ON DELETE RESTRICT` | Assigned mentor / co-host | `one_to_many_sessions.mentor_id` |
+| `is_primary` | `BOOLEAN` | No | `DEFAULT false` | — | Marks lead host mentor | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','removed'))` | — | Assignment status | *New* |
+| `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
+| `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | *New* |
+| `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
+| `updated_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-updated UTC modification timestamp (trigger-managed) | *New* |
+
+---
+
+## 3.3 `appointment_attendees`
 
 **Why This Table Exists:** Tracks student registrations and attendance for group webinars and cohort masterclasses (`UNIQUE (appointment_id, mentee_user_id)`).
 
@@ -56,19 +72,17 @@
 
 ---
 
-## 3.3.1 `chat_threads`
+## 3.4.1 `chat_threads`
 
-**Why This Table Exists:** Conversation container powering the unified Dual-Mode Messaging Engine: supports both operational in-appointment chats (thread_type = 'appointment') and Freemium Mentor Direct Messages (thread_type = 'direct_dm') with 1-free-reply paywall tracking.
+**Why This Table Exists:** Conversation container powering the unified Dual-Mode Messaging Engine: supports both operational in-appointment chats (thread_type = 'appointment') and Direct Messages (thread_type = 'direct_dm').
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique thread ID | *New* |
-| `thread_type` | `VARCHAR(30)` | No | `CHECK (thread_type IN ('appointment','direct_dm'))` | — | Operational session chat vs Freemium DM | *New* |
+| `thread_type` | `VARCHAR(30)` | No | `CHECK (thread_type IN ('appointment','direct_dm'))` | — | Operational session chat vs Direct DM | *New* |
 | `appointment_id` | `UUID` | Yes | — | `appointments(id) ON DELETE CASCADE` | Linked appointment (when operational) | `appointment_notes.app_id` |
 | `mentee_user_id` | `UUID` | Yes | — | `users(id) ON DELETE CASCADE` | Mentee participant (Nullable for group session chat) | `appointment_notes.from` |
 | `mentor_user_id` | `UUID` | No | — | `users(id) ON DELETE CASCADE` | Mentor participant | `appointment_notes.to` |
-| `is_paid` | `BOOLEAN` | No | `DEFAULT false` | — | Paid DM unlock switch | *New* |
-| `free_responses_left` | `INTEGER` | No | `DEFAULT 1` | — | Freemium Paywall counter | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'open' CHECK (status IN ('open','locked','archived'))` | — | Thread state | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | `appointment_notes.send_date` |
@@ -77,7 +91,7 @@
 
 ---
 
-## 3.3.2 `chat_messages`
+## 3.4.2 `chat_messages`
 
 **Why This Table Exists:** Stores individual chronological chat messages, S3 attachments, and UTC read receipts inside both appointment threads and direct DM threads.
 
@@ -98,7 +112,7 @@
 
 ---
 
-## 3.5 `appointment_files`
+## 3.6 `appointment_files`
 
 **Why This Table Exists:** Versioned document vault for candidate resumes, job descriptions, and mentor-revised resume uploads (`appointment_files` + `appointment_files_revised`).
 
@@ -121,7 +135,7 @@
 
 ---
 
-## 3.6 `reflections`
+## 3.7 `reflections`
 
 **Why This Table Exists:** Captures candidate ratings and takeaways on 1:1 and group sessions (merging `reflection` + `reflection_all` + `one_to_many_feedbacks`, keyed by `UNIQUE (appointment_id, mentee_user_id)`).
 

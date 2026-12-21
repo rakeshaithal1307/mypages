@@ -14,7 +14,6 @@
 | `context_name` | `VARCHAR(150)` | No | — | — | Display title (Context Name in rubric sheet) | `mock_interview_context.context / feedback_fields.context` |
 | `description` | `TEXT` | Yes | — | — | Optional context guidance | *New* |
 | `is_global` | `BOOLEAN` | No | `DEFAULT true` | — | true = available to all B2C & B2B; false = restricted via service_context_scopes | *New* |
-| `enable_red_flag` | `BOOLEAN` | No | `DEFAULT true` | — | Dynamically toggles Red Flag checkbox + private comment box at bottom of form | `Sheet red_flag rows` |
 | `sequence` | `INTEGER` | No | `DEFAULT 0` | — | Dropdown display order | *New* |
 | `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','draft','inactive','archived'))` | — | Context lifecycle status | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
