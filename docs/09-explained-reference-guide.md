@@ -146,19 +146,19 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `is_photo_published`: Consent toggle controlling whether the mentor's photo and profile appear publicly.
   * `is_linkedin_published`: Consent toggle controlling whether the mentor's LinkedIn link appears publicly.
   * `availability_confirmed_at`: UTC timestamp of the mentor's last seasonal confirmation.
-  * `status`: `active`, `inactive`, or `on_leave`.
+  * `status`: `active`, `inactive`, or `suspended`.
 
 ### 2.3 `mentor_admin_details`
-* **Why it exists:** Physically isolates confidential Ops/Admin vetting data, Ops-curated mentoring skills, seasonal availability status/notes, `do_not_use` flags, and `tier_1`/`tier_2` labels from `mentor_profiles`.
+* **Why it exists:** Physically isolates confidential Ops/Admin vetting data, Ops-curated mentoring skills, seasonal availability status/notes, `do_not_use` flags, and `mentor_tier` labels from `mentor_profiles`.
 * **Columns:**
   * `id`: Unique `UUID` primary key.
   * `mentor_id`: 1-to-1 foreign key to `mentor_profiles(id)`.
-  * `approval_status`: Onboarding gate (`pending`, `approved`, `rejected`, `suspended`).
+  * `approval_status`: Onboarding gate (`pending`, `approved`, `rejected`).
   * `approved_at`: UTC timestamp when the mentor was approved.
   * `approved_by`: `users.id` of the Ops admin who approved the mentor.
-  * `mentor_tier`: Admin-assigned category (`tier_1`, `tier_2`) based on educational/career background.
+  * `mentor_tier`: Admin-assigned free-text category (`VARCHAR(100)`) based on educational/career background.
   * `mentoring_skills`: Ops-curated array of coaching/functional skill tags (`TEXT[]`).
-  * `seasonal_status`: Mentor's seasonal check-in response (`continue`, `on_break`, `unavailable` — merged from `mentor_availability_updation`).
+  * `seasonal_status`: Mentor's seasonal check-in response (`available`, `unavailable` — merged from `mentor_availability_updation`).
   * `availability_notes`: Free-text seasonal availability notice (e.g., *"Minimum 2-week notice"*).
   * `do_not_use`: Internal suppression flag hiding mentors with complaints or low ratings from search results regardless of active status.
   * `search_keywords`: Array of admin/AI-curated expertise keywords used for mentor search.

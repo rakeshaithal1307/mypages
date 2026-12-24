@@ -47,7 +47,7 @@
 | `is_photo_published` | `BOOLEAN` | No | `DEFAULT true` | — | Controls public visibility of mentor photo & listing | `mentor.publish_photo` |
 | `is_linkedin_published` | `BOOLEAN` | No | `DEFAULT true` | — | Controls public visibility of mentor LinkedIn link | *New* |
 | `availability_confirmed_at` | `TIMESTAMPTZ` | Yes | — | — | UTC timestamp of last seasonal confirmation | `mentor_availability_updation.updated_on` |
-| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','on_leave'))` | — | Mentor operational status | *New* |
+| `status` | `VARCHAR(30)` | No | `DEFAULT 'active' CHECK (status IN ('active','inactive','suspended'))` | — | Mentor operational status | *New* |
 | `created_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who created the record (NULL for system/self-signup) | *New* |
 | `created_at` | `TIMESTAMPTZ` | No | `DEFAULT (now() AT TIME ZONE 'UTC')` | — | Auto-filled UTC creation timestamp (trigger-managed) | `mentor.created / last_updated` |
 | `updated_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | User who last modified the record | *New* |
@@ -57,18 +57,18 @@
 
 ## 2.3 `mentor_admin_details`
 
-**Why This Table Exists:** Physically isolates confidential Ops/Admin vetting data, Ops-curated mentoring skills, seasonal availability status/notes, `do_not_use` flags, and `tier_1`/`tier_2` labels from `mentor_profiles`.
+**Why This Table Exists:** Physically isolates confidential Ops/Admin vetting data, Ops-curated mentoring skills, seasonal availability status/notes, `do_not_use` flags, and `mentor_tier` labels from `mentor_profiles`.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique internal vetting record ID | *New* |
 | `mentor_id` | `UUID` | No | `UNIQUE` | `mentor_profiles(id) ON DELETE CASCADE` | 1-to-1 link to mentor profile | `mentor.id` |
-| `approval_status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (approval_status IN ('pending','approved','rejected','suspended'))` | — | Admin approval gate | `mentor.mentor_status` |
+| `approval_status` | `VARCHAR(30)` | No | `DEFAULT 'pending' CHECK (approval_status IN ('pending','approved','rejected'))` | — | Admin approval gate | `mentor.mentor_status` |
 | `approved_at` | `TIMESTAMPTZ` | Yes | — | — | UTC timestamp of approval | `mentor.approved_on` |
 | `approved_by` | `UUID` | Yes | — | `users(id) ON DELETE SET NULL` | Operations admin who approved mentor | *New* |
-| `mentor_tier` | `VARCHAR(30)` | Yes | `CHECK (mentor_tier IN ('tier_1','tier_2'))` | — | Admin-assigned educational/program tier | *New* |
+| `mentor_tier` | `VARCHAR(100)` | Yes | — | — | Admin-assigned educational/program tier (free-text) | *New* |
 | `mentoring_skills` | `TEXT[]` | Yes | — | — | Ops-curated coaching & functional skills array | `mentor.mentoring_skills (split \n)` |
-| `seasonal_status` | `VARCHAR(30)` | No | `DEFAULT 'continue' CHECK (seasonal_status IN ('continue','on_break','unavailable'))` | — | Seasonal availability check-in response | `mentor_availability_updation.mentoring` |
+| `seasonal_status` | `VARCHAR(30)` | No | `DEFAULT 'available' CHECK (seasonal_status IN ('available','unavailable'))` | — | Seasonal availability check-in response | `mentor_availability_updation.mentoring` |
 | `availability_notes` | `TEXT` | Yes | — | — | Free-text seasonal availability notice (e.g. 2-week notice) | `mentor_availability_updation.availability / comments` |
 | `do_not_use` | `BOOLEAN` | No | `DEFAULT false` | — | Suppresses mentor from search due to complaints/low rating | `mentor.comments_by_admin ('Dont use')` |
 | `search_keywords` | `TEXT[]` | Yes | — | — | Admin/AI-curated expertise keywords for search | `mentor.other_comments` |
