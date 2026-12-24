@@ -41,13 +41,14 @@
 
 ## 1.3 `user_details`
 
-**Why This Table Exists:** Holds personal display attributes and institutional affiliation separately from authentication (`users`) so personal edits don't touch auth records.
+**Why This Table Exists:** Holds personal display attributes and institutional/program affiliation separately from authentication (`users`) so personal edits don't touch auth records.
 
 | Column Name | PostgreSQL Type | Nullable | Constraints & Defaults | Foreign Key | What It Stores & Business Logic | Legacy MySQL Source |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY DEFAULT gen_random_uuid()` | — | Unique details record ID | *New* |
 | `user_id` | `UUID` | No | `UNIQUE` | `users(id) ON DELETE CASCADE` | 1-to-1 link to users | `master_users.id` |
 | `institute_id` | `UUID` | Yes | — | `institutes(id) ON DELETE SET NULL` | Affiliated institute (B2B students & institute admins) | `admin_user_identifier.identifier` |
+| `program_id` | `UUID` | Yes | — | `master_programs(id) ON DELETE SET NULL` | Optional program scope (allows institute admins to be scoped to a specific program like EPGP or PGP) | *New* |
 | `full_name` | `VARCHAR(255)` | No | — | — | Legal / display full name | `master_users.name` |
 | `avatar_url` | `TEXT` | Yes | — | — | Public S3 CDN URL to profile photo | `master_users.profile_pic` |
 | `linkedin_url` | `TEXT` | Yes | — | — | Public LinkedIn profile URL | `master_users.linkedin_url` |

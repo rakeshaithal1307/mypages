@@ -40,11 +40,12 @@ Because `audit_logs` was removed per team review, **every table** in the databas
   * `reason`: Optional explanation for why an account was suspended or deactivated.
 
 ### 1.3 `user_details`
-* **Why it exists:** Holds personal display attributes and institutional affiliation separately from authentication (`users`) so personal edits don't touch auth records.
+* **Why it exists:** Holds personal display attributes and institutional/program affiliation separately from authentication (`users`) so personal edits don't touch auth records.
 * **Columns:**
   * `id`: Unique `UUID` primary key.
   * `user_id`: 1-to-1 foreign key to `users(id)`.
   * `institute_id`: Foreign key to `institutes(id)` (moved out of `user_roles`). Links B2B students and institute admins to their university/college (`NULL` for B2C users or global ops admins).
+  * `program_id`: Nullable foreign key to `master_programs(id)`. Allows an `institute_admin` to be scoped to a specific academic program (e.g., `EPGP` only) when `NULL` means institute-wide access.
   * `full_name`: User's full display name.
   * `avatar_url`: Public S3/CDN link to the user's profile picture.
   * `linkedin_url`: Public LinkedIn profile URL.
